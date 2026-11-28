@@ -82,6 +82,23 @@ void main() {
     expect(find.text('First fact.'), findsOneWidget);
   });
 
+  testWidgets('badge credits Langflow when facts came through the flow', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      _host(
+        const WatsonxBadge(
+          source: 'Langflow + IBM watsonx.ai (ibm/granite-4-h-small)',
+        ),
+      ),
+    );
+
+    expect(
+      find.text('Langflow + IBM watsonx.ai · granite-4-h-small'),
+      findsOneWidget,
+    );
+  });
+
   test('Saturn V parts include the IBM built Instrument Unit', () {
     final iu = kRocketParts.where((p) => p.id == 'instrument_unit');
     expect(iu, hasLength(1));

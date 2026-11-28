@@ -2,14 +2,15 @@
 
 Learn anything in augmented reality. Voxel is a Flutter AR app with three modes:
 
-* **AI Model Generator**: describe any object, Meshy turns it into a 3D model, and you place it on a real table. IBM watsonx.ai (Granite) writes six lesson facts about it, shown next to the model.
+* **AI Model Generator**: describe any object, Meshy turns it into a 3D model, and you place it on a real table. A Langflow flow running IBM watsonx.ai (Granite) writes six lesson facts about it, shown next to the model.
 * **Saturn V Launch**: place the Saturn V, explore its parts, and launch it with a countdown, engine sound and exhaust.
 * **Saturn V Diagram**: a labelled AR diagram of every stage, including the Instrument Unit that IBM built.
 
 The repo has two parts:
 
 * `mobile/`: the Flutter app (Android with ARCore, or iOS with ARKit)
-* `server/`: a small Dart server that keeps API keys off the phone, runs the Meshy preview and refine workflow, asks watsonx.ai for lesson facts, and saves finished models so they can be shown again instantly
+* `server/`: a small Dart server that keeps API keys off the phone, runs the Meshy preview and refine workflow, gets lesson facts from the Langflow flow (falling back to watsonx.ai directly), and saves finished models so they can be shown again instantly
+* `docs/LANGFLOW_SETUP.md`: how to build the Langflow flow and connect it
 
 ## Run the server (Windows)
 
@@ -21,7 +22,7 @@ powershell -ExecutionPolicy Bypass -File .\run_demo.ps1
 
 On macOS or Linux, export the same variables from `.env.local.example` and run `dart run bin/server.dart`.
 
-Check it at `http://localhost:8080/healthz`. `"facts": "watsonx"` means watsonx.ai is on.
+Check it at `http://localhost:8080/healthz`. `"facts": "langflow>watsonx"` means Langflow is tried first and watsonx.ai direct is the fallback. Keep Langflow Desktop open while the server runs.
 
 Endpoints:
 
@@ -29,18 +30,24 @@ Endpoints:
 * `POST /api/facts` with `{"topic": "..."}` returns six watsonx.ai facts
 * `GET /api/models` lists saved models, served from `GET /models/<id>.glb`
 
-## Run the app on an Android phone
+## Run the app on an Android phone (wireless)
 
-Plug the phone in over USB, then:
+The demo setup uses Android wireless debugging and the laptop's own hotspot, so venue Wi‑Fi cannot block the phone from reaching the server.
 
-```powershell
-adb reverse tcp:8080 tcp:8080
-cd mobile
-flutter pub get
-flutter run
-```
+1. Turn on Windows Mobile Hotspot on the laptop and connect the phone to it. The laptop is usually `192.168.137.1` on its hotspot (check with `ipconfig`).
+2. Pair the phone with wireless debugging.
+3. Start the server. The first time, allow `dart.exe` through Windows Firewall on private and public networks.
+4. Run a release build pointed at the laptop:
 
-`adb reverse` lets the phone reach the laptop at `http://localhost:8080` over the cable, so venue Wi‑Fi does not matter. To go wireless, run with `--dart-define=MESHY_PROXY_BASE_URL=http://<laptop-ip>:8080` (same hotspot) or a Tailscale name.
+   ```powershell
+   cd mobile
+   flutter pub get
+   flutter run --release --dart-define=MESHY_PROXY_BASE_URL=http://192.168.137.1:8080
+   ```
+
+   A release build keeps running if the wireless debugging connection drops.
+
+Fallback: build without the define (the app then uses `http://localhost:8080`) and run `adb reverse tcp:8080 tcp:8080`, over USB or wireless debugging.
 
 ## Validation
 

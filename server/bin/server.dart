@@ -22,26 +22,54 @@ Future<void> main() async {
     return;
   }
 
-  FactsProvider? factsProvider;
+  // Lesson facts: Langflow flow first (it calls watsonx.ai), then watsonx.ai
+  // directly as a fallback so facts still appear if Langflow is closed.
+  final modelId = read('WATSONX_MODEL_ID') ?? 'ibm/granite-4-h-small';
+  final providers = <FactsProvider>[];
+
+  final langflowFlow = read('LANGFLOW_FLOW_ID');
+  final langflowUrl = Uri.parse(read('LANGFLOW_URL') ?? 'http://127.0.0.1:7860');
+  if (langflowFlow != null) {
+    providers.add(
+      LangflowFactsProvider(
+        baseUri: langflowUrl,
+        flowId: langflowFlow,
+        apiKey: read('LANGFLOW_API_KEY'),
+        sourceLabel: 'Langflow + IBM watsonx.ai ($modelId)',
+      ),
+    );
+    stdout.writeln('Langflow facts enabled: $langflowUrl flow $langflowFlow.');
+    await _checkLangflow(langflowUrl);
+  } else {
+    stdout.writeln('Langflow facts disabled: set LANGFLOW_FLOW_ID to enable.');
+  }
+
   final watsonxKey = read('WATSONX_API_KEY');
   final watsonxProject = read('WATSONX_PROJECT_ID');
   if (watsonxKey != null && watsonxProject != null) {
-    final watsonx = WatsonxFactsProvider(
-      apiKey: watsonxKey,
-      projectId: watsonxProject,
-      baseUri: Uri.parse(
-        read('WATSONX_URL') ?? 'https://us-south.ml.cloud.ibm.com',
+    providers.add(
+      WatsonxFactsProvider(
+        apiKey: watsonxKey,
+        projectId: watsonxProject,
+        baseUri: Uri.parse(
+          read('WATSONX_URL') ?? 'https://us-south.ml.cloud.ibm.com',
+        ),
+        modelId: modelId,
       ),
-      modelId: read('WATSONX_MODEL_ID') ?? 'ibm/granite-4-h-small',
     );
-    factsProvider = CachingFactsProvider(watsonx);
-    stdout.writeln('watsonx.ai facts enabled (model ${watsonx.modelId}).');
+    stdout.writeln('watsonx.ai direct facts enabled (model $modelId).');
   } else {
     stdout.writeln(
-      'watsonx.ai facts disabled: set WATSONX_API_KEY and WATSONX_PROJECT_ID '
-      'to enable them.',
+      'watsonx.ai direct facts disabled: set WATSONX_API_KEY and '
+      'WATSONX_PROJECT_ID to enable the fallback.',
     );
   }
+
+  final FactsProvider? factsProvider = providers.isEmpty
+      ? null
+      : CachingFactsProvider(
+          providers.length == 1 ? providers.single : FallbackFactsProvider(providers),
+        );
 
   final library = ModelLibrary(Directory(read('VOXEL_MODELS_DIR') ?? 'models'));
   await library.load();
@@ -79,5 +107,28 @@ Future<void> main() async {
             stdout.writeln('[facts] warm "$topic" failed: $error');
           });
     }
+  }
+}
+
+/// Logs whether Langflow Desktop is answering, so a closed Langflow is
+/// obvious before the demo rather than during it.
+Future<void> _checkLangflow(Uri baseUri) async {
+  final client = HttpClient()..connectionTimeout = const Duration(seconds: 3);
+  try {
+    final request = await client.getUrl(baseUri.resolve('/health'));
+    final response = await request.close().timeout(const Duration(seconds: 3));
+    await response.drain<void>();
+    stdout.writeln(
+      response.statusCode < 400
+          ? 'Langflow is reachable at $baseUri.'
+          : 'Langflow answered HTTP ${response.statusCode} at $baseUri.',
+    );
+  } catch (_) {
+    stdout.writeln(
+      'WARNING: Langflow is not reachable at $baseUri. Open Langflow Desktop. '
+      'Facts will fall back to watsonx.ai directly.',
+    );
+  } finally {
+    client.close(force: true);
   }
 }

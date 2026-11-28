@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:genai_server/src/lesson_facts.dart';
 import 'package:genai_server/src/meshy_proxy_app.dart';
@@ -124,6 +125,83 @@ void main() {
       await cached.factsFor('Fox');
       await cached.factsFor(' fox ');
       expect(inner.calls, 1);
+    });
+  });
+
+  group('Langflow and fallback', () {
+    test('reads facts from a Langflow run response', () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+      String? seenKey;
+      String? seenPath;
+      server.listen((request) async {
+        seenKey = request.headers.value('x-api-key');
+        seenPath = request.uri.path;
+        final body = jsonDecode(await utf8.decodeStream(request));
+        final topic = (body as Map)['input_value'];
+        request.response.headers.contentType = ContentType.json;
+        request.response.write(
+          jsonEncode(<String, Object?>{
+            'session_id': 's1',
+            'outputs': <Object?>[
+              <String, Object?>{
+                'inputs': <String, Object?>{'input_value': topic},
+                'outputs': <Object?>[
+                  <String, Object?>{
+                    'results': <String, Object?>{
+                      'message': <String, Object?>{
+                        'text':
+                            '{"topic":"$topic","fact1":"One","fact2":"Two"}',
+                      },
+                    },
+                  },
+                ],
+              },
+            ],
+          }),
+        );
+        await request.response.close();
+      });
+
+      final provider = LangflowFactsProvider(
+        baseUri: Uri.parse('http://127.0.0.1:${server.port}'),
+        flowId: 'voxel-facts',
+        apiKey: 'sk-test',
+        sourceLabel: 'Langflow + IBM watsonx.ai (ibm/granite-4-h-small)',
+      );
+      final facts = await provider.factsFor('red panda');
+
+      expect(seenPath, '/api/v1/run/voxel-facts');
+      expect(seenKey, 'sk-test');
+      expect(facts.topic, 'red panda');
+      expect(facts.facts, <String>['One', 'Two']);
+      expect(facts.source, startsWith('Langflow'));
+    });
+
+    test('falls back to the next provider when the first fails', () async {
+      final provider = FallbackFactsProvider(<FactsProvider>[
+        _FakeFactsProvider(fail: true),
+        _FakeFactsProvider(),
+      ], log: (_) {});
+      final facts = await provider.factsFor('fox');
+      expect(facts.source, 'fake watsonx');
+    });
+
+    test('closed Langflow falls back quickly', () async {
+      // Nothing listens on this port.
+      final socket = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      final port = socket.port;
+      await socket.close();
+
+      final provider = FallbackFactsProvider(<FactsProvider>[
+        LangflowFactsProvider(
+          baseUri: Uri.parse('http://127.0.0.1:$port'),
+          flowId: 'voxel-facts',
+        ),
+        _FakeFactsProvider(),
+      ], log: (_) {});
+      final facts = await provider.factsFor('fox');
+      expect(facts.source, 'fake watsonx');
     });
   });
 }

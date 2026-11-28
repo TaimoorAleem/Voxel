@@ -13,7 +13,8 @@ class LessonFacts {
   final String topic;
   final List<String> facts;
 
-  /// Human readable label, for example "IBM watsonx.ai (ibm/granite-4-h-small)".
+  /// Human readable label, for example "IBM watsonx.ai (ibm/granite-4-h-small)"
+  /// or "Langflow + IBM watsonx.ai (ibm/granite-4-h-small)".
   final String source;
 
   Map<String, Object?> toJson() => <String, Object?>{
@@ -116,6 +117,102 @@ LessonFacts parseLessonFacts(
 
 int _factIndex(String key) =>
     int.tryParse(key.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0;
+
+/// Runs the Voxel facts flow in Langflow (which calls watsonx.ai Granite)
+/// through Langflow's `/api/v1/run/{flow}` endpoint.
+class LangflowFactsProvider implements FactsProvider {
+  LangflowFactsProvider({
+    required Uri baseUri,
+    required String flowId,
+    String? apiKey,
+    String sourceLabel = 'Langflow + IBM watsonx.ai',
+    // Langflow timeout plus the watsonx fallback must stay under the app's
+    // 90 second request timeout.
+    Duration timeout = const Duration(seconds: 40),
+    HttpClient? httpClient,
+  }) : _baseUri = baseUri,
+       _flowId = flowId,
+       _apiKey = apiKey,
+       _sourceLabel = sourceLabel,
+       _timeout = timeout,
+       _httpClient = httpClient ?? HttpClient();
+
+  final Uri _baseUri;
+  final String _flowId;
+  final String? _apiKey;
+  final String _sourceLabel;
+  final Duration _timeout;
+  final HttpClient _httpClient;
+
+  String get flowId => _flowId;
+
+  @override
+  String get name => 'langflow';
+
+  @override
+  Future<LessonFacts> factsFor(String topic) async {
+    final uri = _baseUri.replace(
+      pathSegments: <String>[
+        ..._baseUri.pathSegments.where((s) => s.isNotEmpty),
+        'api',
+        'v1',
+        'run',
+        _flowId,
+      ],
+      queryParameters: const <String, String>{'stream': 'false'},
+    );
+
+    final apiKey = _apiKey;
+    final body = await _postJson(
+      _httpClient,
+      uri,
+      <String, Object?>{
+        'input_value': topic,
+        'input_type': 'chat',
+        'output_type': 'chat',
+      },
+      headers: <String, String>{
+        if (apiKey != null && apiKey.isNotEmpty) 'x-api-key': apiKey,
+      },
+      timeout: _timeout,
+      serviceName: 'Langflow',
+    );
+
+    // The answer is usually at outputs[0].outputs[0].results.message.text,
+    // but the nesting differs between Langflow versions, so search for any
+    // message text that holds the JSON.
+    final candidates = <String>[];
+    _collectTexts(body, candidates);
+    FactsException? lastError;
+    for (final text in candidates.reversed) {
+      try {
+        return parseLessonFacts(
+          text,
+          fallbackTopic: topic,
+          source: _sourceLabel,
+        );
+      } on FactsException catch (error) {
+        lastError = error;
+      }
+    }
+    throw lastError ??
+        const FactsException('Langflow returned no chat message text.');
+  }
+
+  static void _collectTexts(Object? node, List<String> out) {
+    if (node is Map) {
+      final text = node['text'];
+      if (text is String && text.contains('{')) out.add(text);
+      for (final value in node.values) {
+        _collectTexts(value, out);
+      }
+    } else if (node is List) {
+      for (final value in node) {
+        _collectTexts(value, out);
+      }
+    }
+  }
+}
 
 /// Calls IBM watsonx.ai's chat API directly with a Granite model.
 class WatsonxFactsProvider implements FactsProvider {
@@ -225,6 +322,38 @@ class WatsonxFactsProvider implements FactsProvider {
     final seconds = expiresIn is num ? expiresIn.toInt() : 3600;
     _tokenExpiresAt = DateTime.now().add(Duration(seconds: seconds - 300));
     return token;
+  }
+}
+
+/// Tries each provider in order and returns the first success. Used to put
+/// Langflow first and direct watsonx.ai second, so facts still appear if
+/// Langflow is closed or slow.
+class FallbackFactsProvider implements FactsProvider {
+  FallbackFactsProvider(this._providers, {void Function(String)? log})
+    : _log = log ?? stdout.writeln;
+
+  final List<FactsProvider> _providers;
+  final void Function(String) _log;
+
+  @override
+  String get name => _providers.map((p) => p.name).join('>');
+
+  @override
+  Future<LessonFacts> factsFor(String topic) async {
+    if (_providers.isEmpty) {
+      throw const FactsException('No facts provider is configured.');
+    }
+    Object? lastError;
+    for (final provider in _providers) {
+      try {
+        return await provider.factsFor(topic);
+      } catch (error) {
+        lastError = error;
+        _log('[facts] ${provider.name} failed for "$topic": $error');
+      }
+    }
+    if (lastError is FactsException) throw lastError;
+    throw FactsException('All facts providers failed: $lastError');
   }
 }
 

@@ -119,17 +119,20 @@ class VoxelStatusPill extends StatelessWidget {
   }
 }
 
-/// "Powered by IBM watsonx.ai" badge.
+/// "Powered by IBM watsonx.ai" badge; mentions Langflow when the facts
+/// came through the Langflow flow.
 class WatsonxBadge extends StatelessWidget {
   const WatsonxBadge({super.key, this.source});
 
   /// Full source label from the server, for example
-  /// "IBM watsonx.ai (ibm/granite-4-h-small)".
+  /// "Langflow + IBM watsonx.ai (ibm/granite-4-h-small)".
   final String? source;
 
   @override
   Widget build(BuildContext context) {
     final model = _modelName(source);
+    final viaLangflow = source?.startsWith('Langflow') ?? false;
+    final service = viaLangflow ? 'Langflow + IBM watsonx.ai' : 'IBM watsonx.ai';
     return DecoratedBox(
       decoration: BoxDecoration(
         color: kIbmBlue,
@@ -144,9 +147,7 @@ class WatsonxBadge extends StatelessWidget {
             const SizedBox(width: 6),
             Flexible(
               child: Text(
-                model == null
-                    ? 'IBM watsonx.ai'
-                    : 'IBM watsonx.ai · $model',
+                model == null ? service : '$service · $model',
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
                   color: Colors.white,
