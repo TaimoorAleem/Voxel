@@ -3,7 +3,7 @@
 Voxel's lesson facts go: phone → Voxel server → **Langflow flow** → **IBM watsonx.ai (Granite)**.
 If Langflow is closed or fails, the server calls watsonx.ai directly, so facts still appear.
 
-This takes about 15 minutes in Langflow Desktop.
+Claude Code can do most of this through Langflow's local API (see "Langflow setup by Claude Code" in `DEMO_HANDOFF.md`). The steps below are the spec for the flow and also work by hand in about 15 minutes. Either way, the watsonx API key and Project ID are entered by Taimoor, never through chat.
 
 ## 1. Build the flow
 
