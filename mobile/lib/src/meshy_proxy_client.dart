@@ -1,6 +1,10 @@
 import 'dart:convert';
 import 'dart:io';
 
+/// Works over USB with `adb reverse tcp:8080 tcp:8080`. Override with
+/// `--dart-define=MESHY_PROXY_BASE_URL=http://<laptop>:8080`.
+const String kDefaultProxyBaseUrl = 'http://localhost:8080';
+
 class MeshyProxyConfiguration {
   const MeshyProxyConfiguration._({required this.client, required this.error});
 
@@ -16,7 +20,7 @@ class MeshyProxyConfiguration {
     final trimmed = rawValue?.trim() ?? '';
     if (trimmed.isEmpty) {
       return MeshyProxyConfiguration._(
-        client: MeshyProxyClient(baseUri: Uri.parse('http://nixos:8080')),
+        client: MeshyProxyClient(baseUri: Uri.parse(kDefaultProxyBaseUrl)),
         error: null,
       );
     }
@@ -32,7 +36,7 @@ class MeshyProxyConfiguration {
         client: null,
         error:
             'MESHY_PROXY_BASE_URL must be an absolute http(s) URL such as '
-            'http://nixos:8080.',
+            '$kDefaultProxyBaseUrl.',
       );
     }
 
@@ -62,6 +66,31 @@ class MeshyProxyClient {
     return MeshyGenerationJob.fromJson(response);
   }
 
+  /// Asks the proxy for six watsonx.ai facts about [topic].
+  Future<LessonFacts> getFacts(String topic) async {
+    final response = await _sendJsonRequest(
+      method: 'POST',
+      pathSegments: const <String>['api', 'facts'],
+      body: <String, Object?>{'topic': topic},
+    );
+    return LessonFacts.fromJson(response, fallbackTopic: topic);
+  }
+
+  /// Models saved on the proxy from earlier generations, newest first.
+  Future<List<SavedModel>> listSavedModels() async {
+    final response = await _sendJsonRequest(
+      method: 'GET',
+      pathSegments: const <String>['api', 'models'],
+    );
+    final models = response['models'];
+    if (models is! List) return const <SavedModel>[];
+    return models
+        .whereType<Map<String, dynamic>>()
+        .map((json) => SavedModel.fromJson(json, baseUri: _baseUri))
+        .whereType<SavedModel>()
+        .toList(growable: false);
+  }
+
   Future<MeshyGenerationJob> getJob(String jobId) async {
     final response = await _sendJsonRequest(
       method: 'GET',
@@ -75,7 +104,9 @@ class MeshyProxyClient {
     required List<String> pathSegments,
     Map<String, Object?>? body,
   }) async {
-    final request = await _httpClient.openUrl(method, _buildUri(pathSegments));
+    final request = await _httpClient
+        .openUrl(method, _buildUri(pathSegments))
+        .timeout(const Duration(seconds: 15));
     request.headers.set(HttpHeaders.acceptHeader, 'application/json');
 
     if (body != null) {
@@ -83,16 +114,21 @@ class MeshyProxyClient {
       request.write(jsonEncode(body));
     }
 
-    final response = await request.close();
+    final response = await request.close().timeout(const Duration(seconds: 90));
     final responseBody = await response.transform(utf8.decoder).join();
-    final decodedBody = responseBody.isEmpty ? null : jsonDecode(responseBody);
+    Object? decodedBody;
+    try {
+      decodedBody = responseBody.isEmpty ? null : jsonDecode(responseBody);
+    } on FormatException {
+      decodedBody = null;
+    }
     if (response.statusCode >= HttpStatus.badRequest) {
       throw MeshyProxyException(_extractErrorMessage(decodedBody, response));
     }
 
     if (decodedBody is! Map<String, dynamic>) {
       throw const MeshyProxyException(
-        'The local Meshy proxy returned an unexpected JSON payload.',
+        'The Voxel server returned an unexpected response.',
       );
     }
 
@@ -119,7 +155,7 @@ class MeshyProxyClient {
       }
     }
 
-    return 'The local Meshy proxy returned HTTP ${response.statusCode}.';
+    return 'The Voxel server returned HTTP ${response.statusCode}.';
   }
 }
 
@@ -142,6 +178,10 @@ class MeshyGenerationJob {
     this.error,
     this.createdAt,
     this.updatedAt,
+    this.factsStatus = 'disabled',
+    this.facts = const <String>[],
+    this.factsSource,
+    this.factsError,
   });
 
   final String jobId;
@@ -160,6 +200,16 @@ class MeshyGenerationJob {
   final DateTime? createdAt;
   final DateTime? updatedAt;
 
+  /// One of disabled, pending, ready, error.
+  final String factsStatus;
+  final List<String> facts;
+  final String? factsSource;
+  final String? factsError;
+
+  bool get factsReady => factsStatus == 'ready' && facts.isNotEmpty;
+
+  bool get factsSettled => factsStatus != 'pending';
+
   bool get isTerminal =>
       status == MeshyJobStatus.completed || status == MeshyJobStatus.error;
 
@@ -173,7 +223,11 @@ class MeshyGenerationJob {
       );
     }
 
-    final status = MeshyJobStatus.values.byName(statusName);
+    final status = MeshyJobStatus.values.asNameMap()[statusName];
+    if (status == null) {
+      throw MeshyProxyException('Unknown job status "$statusName".');
+    }
+    final rawFacts = json['facts'];
     return MeshyGenerationJob(
       jobId: jobId,
       status: status,
@@ -190,6 +244,12 @@ class MeshyGenerationJob {
       error: json['error'] as String?,
       createdAt: _tryParseDateTime(json['createdAt']),
       updatedAt: _tryParseDateTime(json['updatedAt']),
+      factsStatus: json['factsStatus'] as String? ?? 'disabled',
+      facts: rawFacts is List
+          ? rawFacts.whereType<String>().toList(growable: false)
+          : const <String>[],
+      factsSource: json['factsSource'] as String?,
+      factsError: json['factsError'] as String?,
     );
   }
 
@@ -209,4 +269,74 @@ class MeshyProxyException implements Exception {
 
   @override
   String toString() => 'MeshyProxyException: $message';
+}
+
+/// Six facts about a topic from IBM watsonx.ai, via the Voxel server.
+class LessonFacts {
+  const LessonFacts({
+    required this.topic,
+    required this.facts,
+    this.source,
+  });
+
+  final String topic;
+  final List<String> facts;
+  final String? source;
+
+  factory LessonFacts.fromJson(
+    Map<String, dynamic> json, {
+    required String fallbackTopic,
+  }) {
+    final facts = json['facts'];
+    return LessonFacts(
+      topic: (json['topic'] as String?)?.trim().isNotEmpty == true
+          ? (json['topic'] as String).trim()
+          : fallbackTopic,
+      facts: facts is List
+          ? facts.whereType<String>().toList(growable: false)
+          : const <String>[],
+      source: json['source'] as String?,
+    );
+  }
+}
+
+/// A model generated earlier and saved on the Voxel server.
+class SavedModel {
+  const SavedModel({
+    required this.id,
+    required this.prompt,
+    required this.glbUrl,
+    this.facts = const <String>[],
+    this.factsSource,
+  });
+
+  final String id;
+  final String prompt;
+
+  /// Absolute URL of the GLB on the Voxel server.
+  final String glbUrl;
+  final List<String> facts;
+  final String? factsSource;
+
+  static SavedModel? fromJson(
+    Map<String, dynamic> json, {
+    required Uri baseUri,
+  }) {
+    final id = json['id'];
+    final prompt = json['prompt'];
+    final glbPath = json['glbPath'];
+    if (id is! String || prompt is! String || glbPath is! String) {
+      return null;
+    }
+    final facts = json['facts'];
+    return SavedModel(
+      id: id,
+      prompt: prompt,
+      glbUrl: baseUri.resolve(glbPath).toString(),
+      facts: facts is List
+          ? facts.whereType<String>().toList(growable: false)
+          : const <String>[],
+      factsSource: json['factsSource'] as String?,
+    );
+  }
 }

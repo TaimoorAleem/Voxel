@@ -1,67 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:genai/rocket_parts.dart';
 import 'package:genai/src/ar_meshy_page.dart';
+import 'package:genai/src/meshy_proxy_client.dart';
+import 'package:genai/src/voxel_ui.dart';
+
+Widget _host(Widget child) => MaterialApp(
+  home: Scaffold(
+    body: Center(child: SizedBox(width: 360, height: 600, child: child)),
+  ),
+);
 
 void main() {
-  testWidgets('overlay shows reset action when a model is placed', (
-    WidgetTester tester,
-  ) async {
-    await tester.pumpWidget(
-      const MaterialApp(
-        home: Scaffold(
-          body: ARStatusOverlay(
-            title: 'Model anchored',
-            message:
-                'Model placed. Reset to place it again or generate a new prompt.',
-            icon: Icons.touch_app_rounded,
-            planeChipLabel: 'Horizontal plane detected',
-            generationChipLabel: 'Model ready',
-            placementChipLabel: 'Model anchored',
-            planeCount: 1,
-            primaryActionLabel: null,
-            onPrimaryAction: null,
-            showReset: true,
-            onReset: _noop,
-          ),
-        ),
-      ),
-    );
-
-    expect(find.text('Model anchored'), findsNWidgets(2));
-    expect(find.text('Reset placement'), findsOneWidget);
-    expect(find.text('Horizontal plane detected'), findsOneWidget);
-    expect(find.text('1 plane tracked'), findsOneWidget);
-  });
-
-  testWidgets('overlay can show live Meshy progress', (
-    WidgetTester tester,
-  ) async {
-    await tester.pumpWidget(
-      const MaterialApp(
-        home: Scaffold(
-          body: ARStatusOverlay(
-            title: 'Generating preview',
-            message: 'Preview is 42% complete. Meshy status: IN_PROGRESS.',
-            icon: Icons.auto_awesome_rounded,
-            planeChipLabel: 'Scanning for horizontal plane',
-            generationChipLabel: 'Preview 42%',
-            placementChipLabel: 'Single model mode',
-            planeCount: 0,
-            primaryActionLabel: null,
-            onPrimaryAction: null,
-            showReset: false,
-            onReset: _noop,
-          ),
-        ),
-      ),
-    );
-
-    expect(find.text('Generating preview'), findsOneWidget);
-    expect(find.text('Preview 42%'), findsOneWidget);
-    expect(find.text('Scanning for horizontal plane'), findsOneWidget);
-  });
-
   testWidgets('prompt panel disables generation while a job is running', (
     WidgetTester tester,
   ) async {
@@ -69,24 +20,75 @@ void main() {
     addTearDown(controller.dispose);
 
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: MeshyPromptPanel(
-            promptController: controller,
-            helperText: 'Meshy is refining the model now.',
-            generateLabel: 'Refining...',
-            onGenerate: null,
-          ),
+      _host(
+        MeshyPromptPanel(
+          promptController: controller,
+          stageLabel: 'Painting textures',
+          isGenerating: true,
+          progress: 0.7,
+          onGenerate: null,
         ),
       ),
     );
 
-    expect(find.text('Meshy Prompt'), findsOneWidget);
-    expect(find.text('Refining...'), findsOneWidget);
-
-    final button = tester.widget<FilledButton>(find.byType(FilledButton));
+    expect(find.text('CREATE A 3D MODEL'), findsOneWidget);
+    expect(find.text('Painting textures'), findsOneWidget);
+    expect(find.text('GENERATING...'), findsOneWidget);
+    final button = tester.widget<FilledButton>(
+      find.byWidgetPredicate((widget) => widget is FilledButton),
+    );
     expect(button.onPressed, isNull);
   });
-}
 
-void _noop() {}
+  testWidgets('prompt panel lists saved models', (WidgetTester tester) async {
+    final controller = TextEditingController();
+    addTearDown(controller.dispose);
+    SavedModel? picked;
+
+    await tester.pumpWidget(
+      _host(
+        MeshyPromptPanel(
+          promptController: controller,
+          stageLabel: 'Describe any object',
+          isGenerating: false,
+          onGenerate: null,
+          savedModels: const <SavedModel>[
+            SavedModel(id: '1', prompt: 'a jade fox', glbUrl: 'http://x/1.glb'),
+          ],
+          onUseSaved: (model) => picked = model,
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('a jade fox'));
+    expect(picked?.id, '1');
+  });
+
+  testWidgets('facts panel shows watsonx badge and facts', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      _host(
+        const FactsPanel(
+          topic: 'Saturn V',
+          facts: <String>['First fact.', 'Second fact.'],
+          source: 'IBM watsonx.ai (ibm/granite-4-h-small)',
+        ),
+      ),
+    );
+
+    expect(find.text('SATURN V'), findsOneWidget);
+    expect(find.text('IBM watsonx.ai · granite-4-h-small'), findsOneWidget);
+    expect(find.text('First fact.'), findsOneWidget);
+  });
+
+  test('Saturn V parts include the IBM built Instrument Unit', () {
+    final iu = kRocketParts.where((p) => p.id == 'instrument_unit');
+    expect(iu, hasLength(1));
+    expect(iu.single.details, contains('IBM'));
+    expect(
+      kRocketParts.map((p) => p.id),
+      isNot(contains('landing_legs')),
+    );
+  });
+}

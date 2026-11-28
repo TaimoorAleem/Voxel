@@ -17,6 +17,11 @@ import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:vector_math/vector_math_64.dart' hide Colors;
 
+import 'package:genai/rocket_parts.dart';
+import 'ar_rocket_page.dart' show PartDetailSheet, RocketPartsSheet;
+import 'meshy_proxy_client.dart';
+import 'voxel_ui.dart';
+
 // ---------------------------------------------------------------------------
 // Asset & constants
 // ---------------------------------------------------------------------------
@@ -147,6 +152,18 @@ final List<_DiagramLabelSpec> _kLabelSpecs = [
     pointerTarget: Vector3(0.08, 0.84, 0.00),
   ),
   _DiagramLabelSpec(
+    assetPath: 'assets/models/flashcards/instrument_unit.gltf',
+    title: 'Instrument Unit',
+    description:
+        'The guidance computer ring above the third stage, built by IBM in '
+        'Huntsville, Alabama.',
+    color: Color(0xFF0F62FE),
+    // Left side, above the Lunar Module card. Nudge Y on device if the
+    // pointer does not land on the ring between stage three and the adapter.
+    cardOffset: Vector3(-0.62, 0.86, 0.00),
+    pointerTarget: Vector3(-0.08, 0.72, 0.00),
+  ),
+  _DiagramLabelSpec(
     assetPath: 'assets/models/flashcards/lunar_module.gltf',
     title: 'Lunar Module',
     description:
@@ -228,6 +245,7 @@ class _ARDiagramPageState extends State<ARDiagramPage>
   bool _showPlacementUi = true;
 
   Timer? _poseTimer;
+  bool _poseUpdateInFlight = false;
   late final List<_DiagramLabel> _labels = _buildDiagramLabels();
   final List<ARNode> _flashcardNodes = <ARNode>[];
   final List<ARNode> _pointerLineNodes = <ARNode>[];
@@ -527,29 +545,66 @@ class _ARDiagramPageState extends State<ARDiagramPage>
     }
   }
 
+  MeshyProxyClient? get _client => MeshyProxyConfiguration.fromEnvironment().client;
+
+  void _showInstrumentUnit() {
+    final part = kRocketParts.firstWhere((p) => p.id == 'instrument_unit');
+    _showPartDetail(part);
+  }
+
+  void _showPartDetail(RocketPart part) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => PartDetailSheet(part: part, client: _client),
+    );
+  }
+
+  void _showPartsSheet() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) => RocketPartsSheet(
+        parts: kRocketParts,
+        onPartSelected: (part) {
+          Navigator.of(sheetContext).pop();
+          _showPartDetail(part);
+        },
+      ),
+    );
+  }
+
   void _startPosePolling() {
     _poseTimer?.cancel();
+    // About 15 updates a second is smooth enough for billboards and keeps
+    // platform channel traffic low.
     _poseTimer = Timer.periodic(
-      const Duration(milliseconds: 33),
+      const Duration(milliseconds: 66),
       (_) => _updateCameraPose(),
     );
   }
 
   Future<void> _updateCameraPose() async {
-    if (!mounted || _sessionManager == null) return;
-    final pose = await _sessionManager!.getCameraPose();
-    if (!mounted) return;
-    if (pose == null) return;
-
-    Matrix4? anchorPose;
+    final sessionManager = _sessionManager;
     final rocketAnchor = _rocketAnchor;
-    if (rocketAnchor != null) {
-      anchorPose = await _sessionManager!.getPose(rocketAnchor);
-      if (!mounted) return;
+    // Skip this tick if the previous update has not finished yet.
+    if (!mounted ||
+        sessionManager == null ||
+        rocketAnchor == null ||
+        _poseUpdateInFlight) {
+      return;
     }
-
-    if (anchorPose != null) {
+    _poseUpdateInFlight = true;
+    try {
+      final anchorPose = await sessionManager.getPose(rocketAnchor);
+      if (!mounted || anchorPose == null) return;
       await _updateBillboardsFromAnchorTransform(anchorPose);
+    } catch (_) {
+      // A missed frame is harmless.
+    } finally {
+      _poseUpdateInFlight = false;
     }
   }
 
@@ -808,17 +863,6 @@ class _ARDiagramPageState extends State<ARDiagramPage>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        automaticallyImplyLeading: false,
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        iconTheme: const IconThemeData(color: Colors.white),
-        title: const Text(
-          'Saturn V Diagram',
-          style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
-        ),
-      ),
       body: Stack(
         fit: StackFit.expand,
         children: [
@@ -832,7 +876,59 @@ class _ARDiagramPageState extends State<ARDiagramPage>
               planeDetectionConfig: PlaneDetectionConfig.horizontal,
             ),
 
-          // HUD
+          // HUD after placement: compact status and controls.
+          if (!_showPlacementUi)
+            SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+                child: Stack(
+                  children: [
+                    Positioned(
+                      top: 0,
+                      left: 0,
+                      child: VoxelStatusPill(
+                        icon: Icons.schema_rounded,
+                        title: 'Saturn V diagram',
+                        message: _message,
+                      ),
+                    ),
+                    Positioned(
+                      left: 0,
+                      bottom: 0,
+                      child: Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          FilledButton.icon(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: kIbmBlue,
+                              foregroundColor: Colors.white,
+                            ),
+                            onPressed: _showInstrumentUnit,
+                            icon: const Icon(Icons.memory_rounded),
+                            label: const Text('THE IBM BRAIN'),
+                          ),
+                          FilledButton.icon(
+                            style: voxelButtonStyle(),
+                            onPressed: _showPartsSheet,
+                            icon: const Icon(Icons.list_alt_rounded),
+                            label: const Text('ALL PARTS'),
+                          ),
+                          FilledButton.icon(
+                            style: voxelButtonStyle(),
+                            onPressed: _reset,
+                            icon: const Icon(Icons.refresh_rounded),
+                            label: const Text('MOVE DIAGRAM'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+
+          // HUD before placement
           if (_showPlacementUi)
             SafeArea(
               child: Padding(

@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
-    <domain-config cleartextTrafficPermitted="true">
-        <domain includeSubdomains="false">nixos</domain>
-    </domain-config>
+    <!--
+      The Voxel server runs on a laptop over plain HTTP (localhost through
+      `adb reverse`, a LAN or hotspot IP, or a Tailscale name), so cleartext
+      is allowed for this demo build. Use HTTPS before any public release.
+    -->
+    <base-config cleartextTrafficPermitted="true" />
 </network-security-config>

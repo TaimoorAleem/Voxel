@@ -5,16 +5,25 @@ import 'dart:math';
 
 import 'package:shelf/shelf.dart';
 
+import 'lesson_facts.dart';
+import 'model_library.dart';
+
 class MeshyProxyApp {
   MeshyProxyApp({
     required MeshyApi meshyApi,
+    FactsProvider? factsProvider,
+    ModelLibrary? library,
     Duration? pollInterval,
     Duration? stageTimeout,
   }) : _meshyApi = meshyApi,
+       _factsProvider = factsProvider,
+       _library = library,
        _pollInterval = pollInterval ?? const Duration(seconds: 5),
        _stageTimeout = stageTimeout ?? const Duration(minutes: 12);
 
   final MeshyApi _meshyApi;
+  final FactsProvider? _factsProvider;
+  final ModelLibrary? _library;
   final Duration _pollInterval;
   final Duration _stageTimeout;
   final Map<String, MeshyJob> _jobs = <String, MeshyJob>{};
@@ -25,7 +34,40 @@ class MeshyProxyApp {
     final pathSegments = request.url.pathSegments;
 
     if (request.method == 'GET' && request.url.path == 'healthz') {
-      return _jsonResponse(HttpStatus.ok, <String, Object?>{'ok': true});
+      return _jsonResponse(HttpStatus.ok, <String, Object?>{
+        'ok': true,
+        'facts': _factsProvider?.name,
+      });
+    }
+
+    if (request.method == 'POST' && request.url.path == 'api/facts') {
+      return _createFacts(request);
+    }
+
+    if (request.method == 'GET' && request.url.path == 'api/models') {
+      return _jsonResponse(HttpStatus.ok, <String, Object?>{
+        'models': (_library?.models ?? const <SavedModel>[])
+            .map((m) => m.toJson())
+            .toList(),
+      });
+    }
+
+    if (request.method == 'GET' &&
+        pathSegments.length == 2 &&
+        pathSegments[0] == 'models') {
+      final file = _library?.fileFor(pathSegments[1]);
+      if (file == null || !await file.exists()) {
+        return _jsonResponse(HttpStatus.notFound, <String, Object?>{
+          'error': 'Model not found.',
+        });
+      }
+      return Response.ok(
+        file.openRead(),
+        headers: <String, String>{
+          HttpHeaders.contentTypeHeader: 'model/gltf-binary',
+          HttpHeaders.contentLengthHeader: '${await file.length()}',
+        },
+      );
     }
 
     if (request.method == 'POST' &&
@@ -87,10 +129,17 @@ class MeshyProxyApp {
       prompt: prompt,
       createdAt: now,
       updatedAt: now,
+      factsStatus: _factsProvider == null
+          ? FactsStatus.disabled
+          : FactsStatus.pending,
     );
     _jobs[jobId] = job;
 
-    final future = _runJob(jobId).whenComplete(() {
+    final factsFuture = _runFacts(jobId, prompt);
+    final future = Future.wait<void>(<Future<void>>[
+      _runJob(jobId),
+      factsFuture,
+    ]).then((_) => _saveToLibrary(jobId)).whenComplete(() {
       _runningJobs.remove(jobId);
     });
     _runningJobs[jobId] = future;
@@ -108,6 +157,88 @@ class MeshyProxyApp {
     }
 
     return _jsonResponse(HttpStatus.ok, job.toJson());
+  }
+
+  Future<Response> _createFacts(Request request) async {
+    final provider = _factsProvider;
+    if (provider == null) {
+      return _jsonResponse(HttpStatus.serviceUnavailable, <String, Object?>{
+        'error': 'watsonx.ai is not configured on the proxy.',
+      });
+    }
+
+    String topic;
+    try {
+      final rawBody = await request.readAsString();
+      final decoded = rawBody.isEmpty ? null : jsonDecode(rawBody);
+      topic = decoded is Map<String, dynamic>
+          ? ((decoded['topic'] as String?)?.trim() ?? '')
+          : '';
+    } on FormatException catch (error) {
+      return _jsonResponse(HttpStatus.badRequest, <String, Object?>{
+        'error': 'Invalid JSON body: ${error.message}',
+      });
+    }
+    if (topic.isEmpty) {
+      return _jsonResponse(HttpStatus.badRequest, <String, Object?>{
+        'error': 'The "topic" field must be a non-empty string.',
+      });
+    }
+
+    try {
+      final facts = await provider.factsFor(topic);
+      stdout.writeln('[facts] topic="$topic" source=${facts.source}');
+      return _jsonResponse(HttpStatus.ok, facts.toJson());
+    } catch (error) {
+      stdout.writeln('[facts] topic="$topic" error=$error');
+      return _jsonResponse(HttpStatus.badGateway, <String, Object?>{
+        'error': error is FactsException ? error.message : error.toString(),
+      });
+    }
+  }
+
+  Future<void> _saveToLibrary(String jobId) async {
+    final library = _library;
+    final job = _jobs[jobId];
+    if (library == null ||
+        job == null ||
+        job.status != MeshyJobStatus.completed ||
+        job.glbUrl == null) {
+      return;
+    }
+    try {
+      final saved = await library.save(
+        id: job.jobId,
+        prompt: job.prompt,
+        glbUrl: job.glbUrl!,
+        facts: job.facts,
+        factsSource: job.factsSource,
+        thumbnailUrl: job.thumbnailUrl,
+      );
+      stdout.writeln('[library] saved "${job.prompt}" as ${saved.glbPath}');
+    } catch (error) {
+      stdout.writeln('[library] could not save "${job.prompt}": $error');
+    }
+  }
+
+  Future<void> _runFacts(String jobId, String prompt) async {
+    final provider = _factsProvider;
+    if (provider == null) return;
+    try {
+      final facts = await provider.factsFor(prompt);
+      _updateFacts(
+        jobId,
+        status: FactsStatus.ready,
+        facts: facts.facts,
+        source: facts.source,
+      );
+    } catch (error) {
+      _updateFacts(
+        jobId,
+        status: FactsStatus.error,
+        error: error is FactsException ? error.message : error.toString(),
+      );
+    }
   }
 
   Future<void> _runJob(String jobId) async {
@@ -262,12 +393,34 @@ class MeshyProxyApp {
       thumbnailUrl: thumbnailUrl,
       error: error,
     );
+    _storeJob(current, next);
+  }
+
+  /// Updates only the facts fields, leaving the Meshy fields untouched.
+  void _updateFacts(
+    String jobId, {
+    required FactsStatus status,
+    List<String>? facts,
+    String? source,
+    String? error,
+  }) {
+    final current = _requireJob(jobId);
+    final next = current.copyWith(
+      factsStatus: status,
+      facts: facts,
+      factsSource: source,
+      factsError: error,
+    );
+    _storeJob(current, next);
+  }
+
+  void _storeJob(MeshyJob current, MeshyJob next) {
     if (!_hasMeaningfulJobChange(current, next)) {
       return;
     }
 
     final stamped = next.copyWith(updatedAt: DateTime.now().toUtc());
-    _jobs[jobId] = stamped;
+    _jobs[stamped.jobId] = stamped;
     _logJobUpdate(current, stamped);
   }
 
@@ -308,7 +461,11 @@ class MeshyProxyApp {
         current.progress != next.progress ||
         current.meshyError != next.meshyError ||
         current.thumbnailUrl != next.thumbnailUrl ||
-        current.error != next.error;
+        current.error != next.error ||
+        current.factsStatus != next.factsStatus ||
+        current.factsSource != next.factsSource ||
+        current.factsError != next.factsError ||
+        !identical(current.facts, next.facts);
   }
 
   void _logJobUpdate(MeshyJob previous, MeshyJob current) {
@@ -325,6 +482,8 @@ class MeshyProxyApp {
       if (current.activeTaskId != null) 'task=${current.activeTaskId}',
       if (current.error != null && current.error != previous.error)
         'error=${current.error}',
+      if (current.factsStatus != previous.factsStatus)
+        'facts=${current.factsStatus.name}',
     ];
     stdout.writeln(fields.join(' '));
   }
@@ -338,6 +497,8 @@ class MeshyProxyApp {
 }
 
 enum MeshyJobStatus { submitting, previewing, refining, completed, error }
+
+enum FactsStatus { disabled, pending, ready, error }
 
 class MeshyJob {
   const MeshyJob({
@@ -356,6 +517,10 @@ class MeshyJob {
     this.meshyError,
     this.thumbnailUrl,
     this.error,
+    this.factsStatus = FactsStatus.disabled,
+    this.facts = const <String>[],
+    this.factsSource,
+    this.factsError,
   });
 
   final String jobId;
@@ -373,8 +538,16 @@ class MeshyJob {
   final String? meshyError;
   final String? thumbnailUrl;
   final String? error;
+  final FactsStatus factsStatus;
+  final List<String> facts;
+  final String? factsSource;
+  final String? factsError;
 
   MeshyJob copyWith({
+    FactsStatus? factsStatus,
+    List<String>? facts,
+    Object? factsSource = _unset,
+    Object? factsError = _unset,
     MeshyJobStatus? status,
     DateTime? updatedAt,
     Object? stage = _unset,
@@ -418,6 +591,14 @@ class MeshyJob {
           ? this.thumbnailUrl
           : thumbnailUrl as String?,
       error: identical(error, _unset) ? this.error : error as String?,
+      factsStatus: factsStatus ?? this.factsStatus,
+      facts: facts ?? this.facts,
+      factsSource: identical(factsSource, _unset)
+          ? this.factsSource
+          : factsSource as String?,
+      factsError: identical(factsError, _unset)
+          ? this.factsError
+          : factsError as String?,
     );
   }
 
@@ -436,6 +617,10 @@ class MeshyJob {
       'meshyError': meshyError,
       'thumbnailUrl': thumbnailUrl,
       'error': error,
+      'factsStatus': factsStatus.name,
+      'facts': facts,
+      'factsSource': factsSource,
+      'factsError': factsError,
       'createdAt': createdAt.toIso8601String(),
       'updatedAt': updatedAt.toIso8601String(),
     };

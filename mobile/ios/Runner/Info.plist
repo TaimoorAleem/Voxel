@@ -27,7 +27,16 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>This app uses the camera to place an AR dot on real-world surfaces.</string>
+	<string>Voxel uses the camera to place 3D learning models in your space.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Voxel connects to the Voxel server on your local network to generate models.</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsArbitraryLoads</key>
+		<true/>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

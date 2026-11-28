@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'src/ar_meshy_page.dart';
 import 'src/ar_rocket_page.dart';
 import 'src/ar_diagram_page.dart';
+import 'src/voxel_ui.dart';
 
 // ---------------------------------------------------------------------------
 // Main entry point & App root
@@ -80,7 +81,7 @@ class HomePage extends StatelessWidget {
               top: 8,
               right: 0,
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 235, minWidth: 210),
+                constraints: const BoxConstraints(maxWidth: 320, minWidth: 260),
                 child: Container(
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
@@ -103,15 +104,15 @@ class HomePage extends StatelessWidget {
                           _openScreen(context, const ARMeshyPage());
                         },
                       ),
-                      const SizedBox(height: 6),
+                      const SizedBox(height: 8),
                       _MenuButton(
-                        title: 'Saturn V Rocket Explorer',
+                        title: 'Saturn V Launch',
                         icon: Icons.rocket_launch_rounded,
                         onTap: () {
                           _openScreen(context, const ARRocketPage());
                         },
                       ),
-                      const SizedBox(height: 6),
+                      const SizedBox(height: 8),
                       _MenuButton(
                         title: 'Saturn V Diagram',
                         icon: Icons.schema_rounded,
@@ -139,7 +140,7 @@ class HomePage extends StatelessWidget {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'GenAI AR Learning',
+                    'Learn anything in augmented reality',
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(
                       color: _lightColor.withValues(alpha: 0.92),
@@ -147,6 +148,8 @@ class HomePage extends StatelessWidget {
                       letterSpacing: 0.8,
                     ),
                   ),
+                  const SizedBox(height: 16),
+                  const WatsonxBadge(),
                 ],
               ),
             ),
@@ -200,7 +203,7 @@ class _MenuButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      height: 42,
+      height: 50,
       width: width ?? double.infinity,
       child: FilledButton.icon(
         onPressed: onTap,
@@ -216,13 +219,13 @@ class _MenuButton extends StatelessWidget {
             ),
           ),
         ),
-        icon: Icon(icon, size: 14),
+        icon: Icon(icon, size: 18),
         label: Text(
           title,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: const TextStyle(
-            fontSize: 11,
+            fontSize: 14,
             fontWeight: FontWeight.w700,
             letterSpacing: 0.3,
           ),

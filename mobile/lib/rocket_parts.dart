@@ -1,4 +1,4 @@
-/// Describes a named section of the rocket that the user can learn about.
+/// Describes a named section of the Saturn V that the user can learn about.
 class RocketPart {
   const RocketPart({
     required this.id,
@@ -6,15 +6,16 @@ class RocketPart {
     required this.shortDescription,
     required this.details,
     required this.emoji,
+    this.highlight = false,
   });
 
-  /// Unique identifier, also used to look up annotations in the model.
+  /// Unique identifier.
   final String id;
 
   /// Human-readable display name.
   final String name;
 
-  /// One-line summary shown on chips/buttons.
+  /// One-line summary shown in the list.
   final String shortDescription;
 
   /// Full educational content shown in the detail sheet.
@@ -22,114 +23,107 @@ class RocketPart {
 
   /// Emoji used as a visual accent in the UI.
   final String emoji;
+
+  /// Shown with an accent in the list (the IBM built Instrument Unit).
+  final bool highlight;
 }
 
+/// Saturn V sections, top to bottom. Kept to well documented facts.
 const List<RocketPart> kRocketParts = [
   RocketPart(
-    id: 'nose_cone',
-    name: 'Nose Cone',
-    shortDescription: 'Aerodynamic tip that reduces drag',
-    emoji: '🔺',
+    id: 'launch_escape_system',
+    name: 'Launch Escape System',
+    shortDescription: 'Emergency tower that could pull the crew to safety',
+    emoji: '🗼',
     details:
-        'The nose cone is the foremost section of the rocket. Its pointed or '
-        'rounded shape is carefully engineered to minimise aerodynamic drag as '
-        'the vehicle accelerates through the atmosphere. On orbital rockets the '
-        'nose cone (also called the payload fairing) protects the satellite or '
-        'spacecraft until the rocket leaves the dense lower atmosphere, at which '
-        'point it is jettisoned to reduce mass.',
+        'The tower on the very top held a solid rocket motor. If something '
+        'went wrong on the pad or early in flight, it would fire and pull the '
+        'Command Module, with the crew inside, away from the rocket so it '
+        'could parachute down. On a normal flight it was no longer needed '
+        'shortly after the second stage ignited, so it was jettisoned.',
   ),
   RocketPart(
-    id: 'payload_bay',
-    name: 'Payload Bay',
-    shortDescription: 'Carries the mission cargo',
-    emoji: '📦',
+    id: 'command_module',
+    name: 'Command Module',
+    shortDescription: 'Cabin for three astronauts, the only part to return',
+    emoji: '👨‍🚀',
     details:
-        'The payload bay houses the actual mission cargo — a satellite, '
-        'space telescope, crew capsule, or supply vehicle. It is thermally '
-        'insulated and mechanically isolated to protect sensitive equipment '
-        'from the vibration and heat of launch. Separation bolts release the '
-        'payload precisely when the target orbit is reached.',
+        'The cone shaped Command Module was home for the three astronauts '
+        'for most of the mission. A heat shield on its base protected the crew '
+        'during the fiery return through the atmosphere, and parachutes slowed '
+        'it for a splashdown in the ocean. It was the only part of the entire '
+        'Saturn V stack that came back to Earth.',
   ),
   RocketPart(
-    id: 'guidance_system',
-    name: 'Guidance System',
-    shortDescription: 'Navigation brain of the rocket',
-    emoji: '🧭',
+    id: 'service_module',
+    name: 'Service Module',
+    shortDescription: 'Main engine, power and oxygen for the spacecraft',
+    emoji: '🔋',
     details:
-        'The guidance system is the onboard computer and sensor suite that '
-        'steers the rocket along its planned trajectory. Inertial measurement '
-        'units (IMUs) track acceleration and rotation in three axes, while GPS '
-        'receivers provide absolute position fixes. The flight computer '
-        'continuously compares actual state with the planned trajectory and '
-        'issues corrections to the engine gimbal and grid fins.',
+        'The Service Module carried the spacecraft\'s main engine, which put '
+        'Apollo into lunar orbit and fired again to head home. It also held '
+        'fuel cells that turned hydrogen and oxygen into electricity, with '
+        'drinking water as a by product, plus the crew\'s oxygen supply. It '
+        'was released just before reentry.',
   ),
   RocketPart(
-    id: 'propellant_tanks',
-    name: 'Propellant Tanks',
-    shortDescription: 'Stores fuel and oxidiser',
-    emoji: '🛢️',
+    id: 'lunar_module',
+    name: 'Lunar Module',
+    shortDescription: 'Lander stowed below the spacecraft for launch',
+    emoji: '🌕',
     details:
-        'Propellant tanks occupy the majority of a rocket\'s volume. A typical '
-        'liquid-propellant rocket carries separate tanks for fuel (e.g. liquid '
-        'hydrogen or RP-1 kerosene) and oxidiser (liquid oxygen). The tanks are '
-        'pressurised to push propellants into the turbopumps at the correct flow '
-        'rate. Because the tanks must be both lightweight and structurally rigid, '
-        'they are often made from aluminium-lithium alloys or carbon-fibre '
-        'composites.',
+        'During launch the Lunar Module rode folded up inside an adapter '
+        'below the Service Module. In lunar orbit two astronauts flew it down '
+        'to the surface. It had two stages: the descent stage stayed on the '
+        'Moon as a launch platform, and the ascent stage carried the crew '
+        'back up to the Command Module.',
   ),
   RocketPart(
-    id: 'interstage',
-    name: 'Interstage',
-    shortDescription: 'Connects and separates stages',
-    emoji: '🔗',
+    id: 'instrument_unit',
+    name: 'Instrument Unit (built by IBM)',
+    shortDescription: 'The rocket\'s brain: guidance, navigation and control',
+    emoji: '🧠',
+    highlight: true,
     details:
-        'The interstage is the structural adapter that connects two propulsive '
-        'stages. At staging, pyrotechnic separation bolts fire simultaneously '
-        'around the interstage ring, cleanly detaching the exhausted lower stage. '
-        'Grid fins or cold-gas thrusters push the stages apart to prevent '
-        're-contact. On reusable rockets like Falcon 9, the interstage also '
-        'anchors the landing legs in their stowed position.',
+        'This thin ring above the third stage was the brain of the Saturn V. '
+        'It held the guidance, navigation, control and sequencing equipment '
+        'that steered the rocket and told each stage when to fire and '
+        'separate. NASA\'s Marshall Space Flight Center designed it, and IBM '
+        'was the prime contractor that built it in Huntsville, Alabama, '
+        'including the digital computer inside. It flew on every Saturn V.',
   ),
   RocketPart(
-    id: 'engine',
-    name: 'Main Engine(s)',
-    shortDescription: 'Generates thrust by burning propellant',
-    emoji: '🔥',
+    id: 'third_stage',
+    name: 'Third Stage (S-IVB)',
+    shortDescription: 'One J-2 engine that fired twice',
+    emoji: '3️⃣',
     details:
-        'Rocket engines burn fuel and oxidiser in a combustion chamber, '
-        'converting chemical energy into hot, high-pressure gas. This gas '
-        'expands through a bell-shaped nozzle, accelerating to supersonic '
-        'speeds and producing thrust via Newton\'s third law. Modern engines '
-        'such as SpaceX\'s Merlin or Raptor use a turbopump cycle driven by '
-        'a small fraction of the propellant flow to pressurise the main '
-        'propellant lines. Engine gimballing — tilting the nozzle — steers '
-        'the rocket in flight.',
+        'The third stage had a single J-2 engine burning liquid hydrogen and '
+        'liquid oxygen. It fired once to finish putting Apollo into orbit '
+        'around Earth, then shut down. Later it restarted for the burn that '
+        'sent the astronauts on their way to the Moon.',
   ),
   RocketPart(
-    id: 'landing_legs',
-    name: 'Landing Legs',
-    shortDescription: 'Enable propulsive vertical landing',
-    emoji: '🦵',
+    id: 'second_stage',
+    name: 'Second Stage (S-II)',
+    shortDescription: 'Five J-2 engines fueled by liquid hydrogen',
+    emoji: '2️⃣',
     details:
-        'On reusable rockets, four to eight deployable legs are folded flush '
-        'against the first stage during ascent. Shortly before touchdown the '
-        'legs are released by pneumatic actuators and lock into position, '
-        'providing a stable base for the vertical propulsive landing. The legs '
-        'are built from carbon-fibre and aluminium honeycomb to be lightweight '
-        'yet strong enough to absorb the landing impulse.',
+        'The second stage used five J-2 engines burning liquid hydrogen and '
+        'liquid oxygen, a very efficient but extremely cold fuel combination. '
+        'It took over after the first stage separated and burned for about '
+        'six minutes, carrying the rocket close to orbital speed.',
   ),
   RocketPart(
-    id: 'grid_fins',
-    name: 'Grid Fins',
-    shortDescription: 'Aerodynamic control during descent',
-    emoji: '🔲',
+    id: 'first_stage',
+    name: 'First Stage (S-IC)',
+    shortDescription: 'Five F-1 engines lifted the rocket off the pad',
+    emoji: '1️⃣',
     details:
-        'Grid fins are lattice-structured control surfaces that fold out from '
-        'the top of the first stage after separation. As the stage falls back '
-        'through the atmosphere, the grid fins are actuated by electric motors '
-        'to steer it toward the landing zone with metre-level precision. Their '
-        'open lattice design provides high drag with relatively low structural '
-        'weight, and titanium construction lets them survive the intense heat '
-        'of re-entry.',
+        'The first stage was the giant at the bottom. Its five F-1 engines '
+        'burned kerosene and liquid oxygen and produced about 7.5 million '
+        'pounds of thrust at liftoff. It burned for only about two and a half '
+        'minutes before separating and falling into the Atlantic Ocean. The '
+        'four fins at its base helped keep the rocket stable.',
   ),
 ];

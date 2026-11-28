@@ -19,6 +19,9 @@ import 'package:genai/rocket_parts.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:vector_math/vector_math_64.dart' hide Colors;
 
+import 'meshy_proxy_client.dart';
+import 'voxel_ui.dart';
+
 const _backgroundColor = Color(0xFF02040a);
 const _primaryColor = Color(0xFF00ffff);
 const _lightColor = Color(0xFF80ffde);
@@ -29,7 +32,10 @@ const _lightColor = Color(0xFF80ffde);
 const _rocketModelAssetPath = 'assets/models/saturn_v_-_nasa/scene.gltf';
 const _cloudModelAssetPath = 'assets/models/cloud.gltf';
 const _flameSpriteModelAssetPath = 'assets/models/flame_sprite.gltf';
+/// The plugin's iOS side shrinks GLTF children by 0.01; Android does not.
 const _iosPluginModelScaleCompensation = 100.0;
+double get _platformScale =>
+    Platform.isIOS ? _iosPluginModelScaleCompensation : 1.0;
 
 // ---------------------------------------------------------------------------
 // Placement state machine
@@ -53,7 +59,7 @@ enum ARPlacementState {
 // Launch animation constants
 // ---------------------------------------------------------------------------
 
-enum LaunchPhase { idle, lifting, gone }
+enum LaunchPhase { ready, countdown, lifting, gone }
 
 const _kCloudLayerHeight = 1.4;
 const _kIdleBeforeCountdownSeconds = 1.0;
@@ -63,6 +69,13 @@ const _kAscentRampSeconds = 3.5;
 const _kPlumeHiddenY = -10.0;
 const _kEngineBaseY = -0.24;
 const _kEngineClusterRadius = 0.11;
+
+/// Rocket is out of view above this height (metres); the launch ends there.
+const _kGoneHeight = 8.0;
+
+/// Liftoff starts this long after the countdown begins even if the audio
+/// never reports completion (the countdown clip is about 2.8 s).
+const _kCountdownFallbackSeconds = 4.0;
 
 // ---------------------------------------------------------------------------
 // Main AR page
@@ -95,7 +108,8 @@ class _ARRocketPageState extends State<ARRocketPage>
 
   // Launch animation state
   Timer? _launchTimer;
-  LaunchPhase _launchPhase = LaunchPhase.idle;
+  LaunchPhase _launchPhase = LaunchPhase.ready;
+  double _countdownStartedAt = 0.0;
   double _launchElapsed = 0.0;
   double _liftoffElapsed = 0.0;
   double _launchOffset = 0.0;
@@ -123,13 +137,7 @@ class _ARRocketPageState extends State<ARRocketPage>
   bool _engineAudioRunning = false;
   static const _engineBaseVolume = 0.88;
 
-  Vector3 get _rocketScale => Platform.isIOS
-      ? Vector3(
-          0.1 * _iosPluginModelScaleCompensation,
-          0.1 * _iosPluginModelScaleCompensation,
-          0.1 * _iosPluginModelScaleCompensation,
-        )
-      : Vector3(0.1, 0.1, 0.1);
+  Vector3 get _rocketScale => Vector3.all(0.1 * _platformScale);
 
   @override
   void initState() {
@@ -285,8 +293,7 @@ class _ARRocketPageState extends State<ARRocketPage>
         _isConfiguringSession = false;
         if (_rocketNode != null) {
           _state = ARPlacementState.placed;
-          _message =
-              'Rocket placed. Tap a part to learn about it, or use Reset to move it.';
+          _message = 'Rocket on the pad. Press Launch when ready.';
         } else if (_hasHorizontalPlane) {
           _state = ARPlacementState.readyToPlace;
           _message = 'Tap a horizontal surface to place the rocket.';
@@ -332,12 +339,6 @@ class _ARRocketPageState extends State<ARRocketPage>
   ) async {
     final anchorManager = _anchorManager;
     final objectManager = _objectManager;
-
-    // Once the rocket is placed, any tap on the AR view opens the parts sheet.
-    if (_rocketNode != null && _state == ARPlacementState.placed) {
-      _showPartsSheet();
-      return;
-    }
 
     if (anchorManager == null ||
         objectManager == null ||
@@ -398,7 +399,8 @@ class _ARRocketPageState extends State<ARRocketPage>
         _rocketNode = node;
         _state = ARPlacementState.placed;
         _showPlacementUi = false;
-        _message = 'Rocket placed! Launch begins in 1 second…';
+        _launchPhase = LaunchPhase.ready;
+        _message = 'Rocket on the pad. Press Launch when ready.';
       });
       _sessionManager?.showPlanes(false);
 
@@ -406,8 +408,6 @@ class _ARRocketPageState extends State<ARRocketPage>
       await _addCloudLayer(anchor);
       // Add multi-engine flame sprites (parked off-scene until liftoff).
       await _addEngineFlameNodes(anchor);
-      // Begin launch countdown.
-      _startLaunchSequence();
     } catch (error) {
       if (!mounted) return;
       _setOverlayState(
@@ -444,7 +444,10 @@ class _ARRocketPageState extends State<ARRocketPage>
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => PartDetailSheet(part: part),
+      builder: (_) => PartDetailSheet(
+        part: part,
+        client: MeshyProxyConfiguration.fromEnvironment().client,
+      ),
     );
   }
 
@@ -513,7 +516,7 @@ class _ARRocketPageState extends State<ARRocketPage>
       _showPlacementUi = true;
       _cloudVisible = false;
       _flamesVisible = false;
-      _launchPhase = LaunchPhase.idle;
+      _launchPhase = LaunchPhase.ready;
       _launchElapsed = 0.0;
       _liftoffElapsed = 0.0;
       _launchOffset = 0.0;
@@ -537,10 +540,29 @@ class _ARRocketPageState extends State<ARRocketPage>
   // Launch animation
   // -------------------------------------------------------------------------
 
+  /// Puts the rocket back on the pad and launches again.
+  Future<void> _relaunch() async {
+    _launchTimer?.cancel();
+    await _countdownPlayer.stop();
+    await _enginePlayer.stop();
+    _engineAudioRunning = false;
+    await _enginePlayer.setVolume(_engineBaseVolume);
+    _rocketNode?.position = Vector3(0.0, 0.0, 0.0);
+    for (var i = 0; i < _flameNodes.length; i++) {
+      final offset = _engineOffsets[i % _engineOffsets.length];
+      _flameNodes[i].position = Vector3(offset.x, _kPlumeHiddenY, offset.z);
+    }
+    _flamesVisible = false;
+    _cloudNode?.position = Vector3(0.0, -10.0, 0.0);
+    _cloudVisible = false;
+    if (!mounted) return;
+    _startLaunchSequence();
+  }
+
   void _startLaunchSequence() {
     _launchTimer?.cancel();
     setState(() {
-      _launchPhase = LaunchPhase.idle;
+      _launchPhase = LaunchPhase.countdown;
       _launchElapsed = 0.0;
       _liftoffElapsed = 0.0;
       _launchOffset = 0.0;
@@ -549,7 +571,7 @@ class _ARRocketPageState extends State<ARRocketPage>
       _liftoffTriggered = false;
       _engineStarted = false;
       _engineAudioRunning = false;
-      _message = 'Rocket placed! Countdown starts in 1 second…';
+      _message = 'Countdown starting...';
     });
     const tickMs = 33;
     _launchTimer = Timer.periodic(
@@ -564,13 +586,20 @@ class _ARRocketPageState extends State<ARRocketPage>
 
     if (!_countdownPlayed && _launchElapsed >= _kIdleBeforeCountdownSeconds) {
       _countdownPlayed = true;
+      _countdownStartedAt = _launchElapsed;
       setState(() {
-        _message = '🔊 3... 2... 1...';
+        _message = '3... 2... 1...';
       });
       unawaited(_playCountdownAudio());
     }
 
-    if (_launchPhase == LaunchPhase.idle) {
+    if (_launchPhase == LaunchPhase.countdown) {
+      // Do not depend on the audio callback alone: lift off anyway.
+      if (_countdownPlayed &&
+          !_countdownCompleted &&
+          _launchElapsed - _countdownStartedAt >= _kCountdownFallbackSeconds) {
+        _countdownCompleted = true;
+      }
       _triggerLiftoffIfReady();
       return;
     }
@@ -594,6 +623,17 @@ class _ARRocketPageState extends State<ARRocketPage>
       if (!_cloudVisible && _launchOffset >= _kCloudLayerHeight * 0.6) {
         _showCloudLayer();
       }
+
+      if (_launchOffset >= _kGoneHeight) {
+        _launchTimer?.cancel();
+        unawaited(_enginePlayer.stop());
+        _engineAudioRunning = false;
+        setState(() {
+          _launchPhase = LaunchPhase.gone;
+          _message = 'Saturn V has cleared the clouds. Press Relaunch to go '
+              'again.';
+        });
+      }
     }
   }
 
@@ -606,7 +646,7 @@ class _ARRocketPageState extends State<ARRocketPage>
 
     setState(() {
       _launchPhase = LaunchPhase.lifting;
-      _message = '🚀 Liftoff! Saturn V is launching!';
+      _message = 'Liftoff! Five F-1 engines at full thrust.';
     });
 
     if (!_engineStarted) {
@@ -622,7 +662,7 @@ class _ARRocketPageState extends State<ARRocketPage>
     final cloudNode = ARNode(
       type: NodeType.localGLTF2,
       uri: _cloudModelAssetPath,
-      scale: Vector3.all(1.5 * _iosPluginModelScaleCompensation),
+      scale: Vector3.all(1.5 * _platformScale),
       position: Vector3(0.0, -10.0, 0.0),
       rotation: Vector4(0.0, 1.0, 0.0, 0.0),
     );
@@ -655,7 +695,7 @@ class _ARRocketPageState extends State<ARRocketPage>
   }
 
   Vector3 get _flameScale {
-    final c = _iosPluginModelScaleCompensation;
+    final c = _platformScale;
     return Vector3(0.36 * c, 1.20 * c, 0.36 * c);
   }
 
@@ -683,12 +723,16 @@ class _ARRocketPageState extends State<ARRocketPage>
   }
 
   Future<void> _playCountdownAudio() async {
-    await _countdownPlayer.stop();
-    _countdownCompleted = false;
-    await _countdownPlayer.play(
-      AssetSource('audio/countdown_liftoff.aiff'),
-      volume: 1.0,
-    );
+    try {
+      await _countdownPlayer.stop();
+      _countdownCompleted = false;
+      await _countdownPlayer.play(
+        AssetSource('audio/countdown_liftoff.wav'),
+        volume: 1.0,
+      );
+    } catch (_) {
+      // No sound is better than no launch; the fallback timer lifts off.
+    }
   }
 
   Future<void> _startEngineAudio() async {
@@ -696,12 +740,16 @@ class _ARRocketPageState extends State<ARRocketPage>
       return;
     }
     _engineAudioRunning = true;
-    await _enginePlayer.setReleaseMode(ReleaseMode.loop);
-    await _enginePlayer.setVolume(_engineBaseVolume);
-    await _enginePlayer.play(
-      AssetSource('audio/rocket_engine_loop.wav'),
-      volume: _engineBaseVolume,
-    );
+    try {
+      await _enginePlayer.setReleaseMode(ReleaseMode.loop);
+      await _enginePlayer.setVolume(_engineBaseVolume);
+      await _enginePlayer.play(
+        AssetSource('audio/rocket_engine_loop.wav'),
+        volume: _engineBaseVolume,
+      );
+    } catch (_) {
+      _engineAudioRunning = false;
+    }
   }
 
   void _showCloudLayer() {
@@ -775,77 +823,90 @@ class _ARRocketPageState extends State<ARRocketPage>
               onARViewCreated: _onARViewCreated,
               planeDetectionConfig: PlaneDetectionConfig.horizontal,
             ),
-          if (_showPlacementUi)
-            SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  children: [
-                    // Status / instruction overlay
-                    ARStatusOverlay(
-                      state: _state,
-                      message: _message,
-                      isHorizontalPlaneAvailable: _hasHorizontalPlane,
-                      primaryActionLabel: _primaryActionLabel,
-                      onPrimaryAction: _primaryActionLabel == null
-                          ? null
-                          : _handlePrimaryAction,
-                      showReset: _rocketNode != null,
-                      onReset: _resetRocket,
-                      planeCount: _planeCount,
-                      launchPhase: _launchPhase,
-                    ),
-
-                    const Spacer(),
-
-                    // "Explore parts" button — visible only after placement.
-                    if (_state == ARPlacementState.placed)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: _ExplorePartsButton(onTap: _showPartsSheet),
+          SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+              child: _showPlacementUi
+                  ? Align(
+                      alignment: Alignment.topLeft,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 440),
+                        child: SingleChildScrollView(
+                          child: ARStatusOverlay(
+                            state: _state,
+                            message: _message,
+                            isHorizontalPlaneAvailable: _hasHorizontalPlane,
+                            primaryActionLabel: _primaryActionLabel,
+                            onPrimaryAction: _primaryActionLabel == null
+                                ? null
+                                : _handlePrimaryAction,
+                            showReset: _rocketNode != null,
+                            onReset: _resetRocket,
+                            planeCount: _planeCount,
+                            launchPhase: _launchPhase,
+                          ),
+                        ),
                       ),
-                  ],
-                ),
-              ),
+                    )
+                  : Stack(
+                      children: [
+                        Positioned(
+                          top: 0,
+                          left: 0,
+                          child: VoxelStatusPill(
+                            icon: Icons.rocket_launch_rounded,
+                            title: switch (_launchPhase) {
+                              LaunchPhase.ready => 'On the pad',
+                              LaunchPhase.countdown => 'Countdown',
+                              LaunchPhase.lifting => 'Liftoff',
+                              LaunchPhase.gone => 'Mission away',
+                            },
+                            message: _message,
+                          ),
+                        ),
+                        Positioned(
+                          left: 0,
+                          bottom: 0,
+                          child: Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              FilledButton.icon(
+                                style: voxelButtonStyle(),
+                                onPressed: switch (_launchPhase) {
+                                  LaunchPhase.ready => _startLaunchSequence,
+                                  LaunchPhase.countdown => null,
+                                  LaunchPhase.lifting ||
+                                  LaunchPhase.gone => () => unawaited(_relaunch()),
+                                },
+                                icon: const Icon(Icons.rocket_launch_rounded),
+                                label: Text(
+                                  _launchPhase == LaunchPhase.ready ||
+                                          _launchPhase == LaunchPhase.countdown
+                                      ? 'LAUNCH'
+                                      : 'RELAUNCH',
+                                ),
+                              ),
+                              FilledButton.icon(
+                                style: voxelButtonStyle(),
+                                onPressed: _showPartsSheet,
+                                icon: const Icon(Icons.list_alt_rounded),
+                                label: const Text('ROCKET PARTS'),
+                              ),
+                              FilledButton.icon(
+                                style: voxelButtonStyle(),
+                                onPressed: _resetRocket,
+                                icon: const Icon(Icons.refresh_rounded),
+                                label: const Text('MOVE ROCKET'),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
             ),
-        ],
-      ),
-    );
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Explore parts button
-// ---------------------------------------------------------------------------
-
-class _ExplorePartsButton extends StatelessWidget {
-  const _ExplorePartsButton({required this.onTap});
-
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return FilledButton.icon(
-      style: FilledButton.styleFrom(
-        backgroundColor: _primaryColor,
-        foregroundColor: Colors.black,
-        minimumSize: const Size.fromHeight(52),
-        shape: const BeveledRectangleBorder(
-          borderRadius: BorderRadius.only(
-            topLeft: Radius.circular(16),
-            bottomRight: Radius.circular(16),
           ),
-        ),
-      ),
-      onPressed: onTap,
-      icon: const Icon(Icons.rocket_launch_rounded),
-      label: const Text(
-        'EXPLORE ROCKET PARTS',
-        style: TextStyle(
-          fontSize: 16,
-          fontWeight: FontWeight.w600,
-          letterSpacing: 1.1,
-        ),
+        ],
       ),
     );
   }
@@ -965,10 +1026,13 @@ class _PartListTile extends StatelessWidget {
       highlightColor: _primaryColor.withValues(alpha: 0.1),
       child: Ink(
         decoration: BoxDecoration(
+          color: part.highlight ? kIbmBlue.withValues(alpha: 0.18) : null,
           border: Border(
             left: BorderSide(
-              color: _primaryColor.withValues(alpha: 0.5),
-              width: 2,
+              color: part.highlight
+                  ? kIbmBlue
+                  : _primaryColor.withValues(alpha: 0.5),
+              width: part.highlight ? 4 : 2,
             ),
           ),
         ),
@@ -1015,19 +1079,58 @@ class _PartListTile extends StatelessWidget {
 // Bottom sheet: single part detail
 // ---------------------------------------------------------------------------
 
-class PartDetailSheet extends StatelessWidget {
-  const PartDetailSheet({super.key, required this.part});
+class PartDetailSheet extends StatefulWidget {
+  const PartDetailSheet({super.key, required this.part, this.client});
 
   final RocketPart part;
 
+  /// Voxel server client, used to ask watsonx.ai for more facts.
+  final MeshyProxyClient? client;
+
+  @override
+  State<PartDetailSheet> createState() => _PartDetailSheetState();
+}
+
+class _PartDetailSheetState extends State<PartDetailSheet> {
+  bool _loading = false;
+  String? _error;
+  LessonFacts? _facts;
+
+  Future<void> _askWatsonx() async {
+    final client = widget.client;
+    if (client == null) return;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final name = widget.part.name.replaceAll(' (built by IBM)', '');
+      final facts = await client.getFacts('Saturn V rocket $name');
+      if (!mounted) return;
+      setState(() {
+        _facts = facts;
+        _loading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = error is MeshyProxyException
+            ? error.message
+            : 'Could not reach the Voxel server.';
+      });
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final part = widget.part;
     final bottomPadding = MediaQuery.of(context).padding.bottom;
 
     return DraggableScrollableSheet(
-      initialChildSize: 0.55,
-      minChildSize: 0.35,
-      maxChildSize: 0.92,
+      initialChildSize: 0.75,
+      minChildSize: 0.4,
+      maxChildSize: 0.95,
       builder: (_, scrollController) {
         return DecoratedBox(
           decoration: BoxDecoration(
@@ -1039,71 +1142,105 @@ class PartDetailSheet extends StatelessWidget {
               ),
             ),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          child: ListView(
+            controller: scrollController,
+            padding: EdgeInsets.fromLTRB(20, 12, 20, 16 + bottomPadding),
             children: [
-              // Title row
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 20,
-                  vertical: 16,
-                ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    Text(part.emoji, style: const TextStyle(fontSize: 34)),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            part.name.toUpperCase(),
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w700,
-                              fontSize: 20,
-                              letterSpacing: 1.2,
-                            ),
+              Row(
+                children: [
+                  Text(part.emoji, style: const TextStyle(fontSize: 30)),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          part.name.toUpperCase(),
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 18,
+                            letterSpacing: 1.2,
                           ),
-                          const SizedBox(height: 2),
-                          Text(
-                            part.shortDescription,
-                            style: const TextStyle(
-                              color: _primaryColor,
-                              fontWeight: FontWeight.w500,
-                              fontSize: 13,
-                            ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          part.shortDescription,
+                          style: const TextStyle(
+                            color: _primaryColor,
+                            fontWeight: FontWeight.w500,
+                            fontSize: 13,
                           ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
-                    IconButton(
-                      icon: const Icon(
-                        Icons.close_rounded,
-                        color: Colors.white54,
-                      ),
-                      onPressed: () => Navigator.of(context).pop(),
+                  ),
+                  IconButton(
+                    icon: const Icon(
+                      Icons.close_rounded,
+                      color: Colors.white54,
                     ),
-                  ],
+                    onPressed: () => Navigator.of(context).pop(),
+                  ),
+                ],
+              ),
+              const Divider(color: _primaryColor, height: 20, thickness: 1),
+              Text(
+                part.details,
+                style: TextStyle(
+                  color: _lightColor.withValues(alpha: 0.9),
+                  fontSize: 15,
+                  height: 1.6,
                 ),
               ),
-              const Divider(color: _primaryColor, height: 1, thickness: 1),
-              // Scrollable detail body
-              Expanded(
-                child: SingleChildScrollView(
-                  controller: scrollController,
-                  padding: EdgeInsets.fromLTRB(20, 16, 20, 16 + bottomPadding),
-                  child: Text(
-                    part.details,
-                    style: TextStyle(
-                      color: _lightColor.withValues(alpha: 0.9),
-                      fontSize: 15,
-                      height: 1.65,
+              const SizedBox(height: 16),
+              if (_facts == null && widget.client != null)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: kIbmBlue,
+                      foregroundColor: Colors.white,
+                      shape: const BeveledRectangleBorder(
+                        borderRadius: BorderRadius.only(
+                          topLeft: Radius.circular(10),
+                          bottomRight: Radius.circular(10),
+                        ),
+                      ),
+                    ),
+                    onPressed: _loading ? null : _askWatsonx,
+                    icon: _loading
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Icon(Icons.auto_awesome),
+                    label: Text(
+                      _loading ? 'ASKING GRANITE...' : 'ASK WATSONX FOR MORE',
                     ),
                   ),
                 ),
-              ),
+              if (_error != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  _error!,
+                  style: const TextStyle(color: Color(0xFFFF8A80), fontSize: 12),
+                ),
+              ],
+              if (_facts != null)
+                // FactsPanel uses Flexible, so it needs a bounded height.
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 520),
+                  child: FactsPanel(
+                    topic: _facts!.topic,
+                    facts: _facts!.facts,
+                    source: _facts!.source,
+                  ),
+                ),
             ],
           ),
         );
@@ -1127,7 +1264,7 @@ class ARStatusOverlay extends StatelessWidget {
     required this.showReset,
     required this.onReset,
     required this.planeCount,
-    this.launchPhase = LaunchPhase.idle,
+    this.launchPhase = LaunchPhase.ready,
   });
 
   final ARPlacementState state;
@@ -1216,7 +1353,7 @@ class ARStatusOverlay extends StatelessWidget {
                       : '$planeCount plane${planeCount == 1 ? '' : 's'} tracked',
                   icon: Icons.layers_outlined,
                 ),
-                if (launchPhase != LaunchPhase.idle)
+                if (launchPhase == LaunchPhase.lifting || launchPhase == LaunchPhase.gone)
                   _OverlayChip(
                     label: launchPhase == LaunchPhase.lifting
                         ? '🚀 Launching…'

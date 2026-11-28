@@ -16,11 +16,17 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:vector_math/vector_math_64.dart' hide Colors;
 
 import 'meshy_proxy_client.dart';
-
-const _backgroundColor = Color(0xFF02040a);
+import 'voxel_ui.dart';
 
 const _jobPollInterval = Duration(seconds: 3);
 const _generatedModelScale = 0.14;
+
+/// Example prompts shown as one tap chips.
+const kSuggestedPrompts = <String>[
+  'a human heart anatomy model',
+  'an ancient Egyptian pyramid',
+  'a red panda sitting on a branch',
+];
 
 enum ARSessionState {
   checkingPermission,
@@ -44,6 +50,25 @@ enum MeshyGenerationStage {
   refining,
   ready,
   error,
+}
+
+/// Generation state that outlives the page, so you can start a model,
+/// go show the Saturn V, and come back to it.
+class GenerationSession {
+  GenerationSession._();
+
+  static MeshyGenerationJob? job;
+  static String? modelUrl;
+  static String? modelPrompt;
+  static List<String> facts = const <String>[];
+  static String? factsSource;
+
+  static void clearModel() {
+    modelUrl = null;
+    modelPrompt = null;
+    facts = const <String>[];
+    factsSource = null;
+  }
 }
 
 class ARMeshyPage extends StatefulWidget {
@@ -70,14 +95,18 @@ class _ARMeshyPageState extends State<ARMeshyPage> with WidgetsBindingObserver {
   String? _sessionErrorMessage;
   String? _generationErrorMessage;
   MeshyGenerationJob? _currentJob;
-  String? _generatedModelUrl;
   bool _isCameraPermissionGranted = false;
   bool _hasHorizontalPlane = false;
   bool _hasInitializedSession = false;
   bool _isConfiguringSession = false;
-  int _planeCount = 0;
   int _generationToken = 0;
-  bool _showPlacementUi = true;
+
+  /// Prompt panel open (true) or collapsed into the control bar (false).
+  bool _panelOpen = true;
+  bool _factsVisible = false;
+  bool _factsLoading = false;
+  String? _factsError;
+  List<SavedModel> _savedModels = const <SavedModel>[];
 
   MeshyProxyClient? get _meshyClient => _proxyConfiguration.client;
 
@@ -86,208 +115,55 @@ class _ARMeshyPageState extends State<ARMeshyPage> with WidgetsBindingObserver {
       _generationStage == MeshyGenerationStage.previewing ||
       _generationStage == MeshyGenerationStage.refining;
 
-  bool get _hasGeneratedModel => _generatedModelUrl != null;
+  String? get _modelUrl => GenerationSession.modelUrl;
 
-  String? get _currentJobId => _currentJob?.jobId;
+  bool get _hasGeneratedModel => _modelUrl != null;
 
-  String? get _currentMeshyStageLabel {
-    switch (_currentJob?.stage) {
-      case 'preview':
-        return 'Preview';
-      case 'refine':
-        return 'Refine';
-      default:
-        return null;
-    }
-  }
-
-  String? get _currentMeshyTaskId =>
-      _currentJob?.activeTaskId ??
-      _currentJob?.refineTaskId ??
-      _currentJob?.previewTaskId;
-
-  String? get _currentProgressLabel {
-    final progress = _currentJob?.progress;
-    if (progress == null) {
-      return null;
-    }
-
-    if (progress == progress.roundToDouble()) {
-      return '${progress.toStringAsFixed(0)}%';
-    }
-    return '${progress.toStringAsFixed(1)}%';
-  }
-
-  bool get _isProgressUpdateStale {
-    final updatedAt = _currentJob?.updatedAt;
-    if (updatedAt == null) {
-      return false;
-    }
-
-    return DateTime.now().toUtc().difference(updatedAt).inSeconds >= 20;
-  }
-
-  String get _statusTitle {
-    switch (_sessionState) {
-      case ARSessionState.checkingPermission:
-        return 'Checking camera';
-      case ARSessionState.permissionRequired:
-        return 'Camera required';
-      case ARSessionState.permissionBlocked:
-        return 'Camera blocked';
-      case ARSessionState.checkingSupport:
-        return 'Opening AR view';
-      case ARSessionState.initializing:
-        return 'Initializing AR';
-      case ARSessionState.unsupported:
-        return 'AR unsupported';
-      case ARSessionState.error:
-        return 'AR error';
-      case ARSessionState.placing:
-        return 'Placing model';
-      case ARSessionState.placed:
-        return 'Model anchored';
-      case ARSessionState.scanning:
-      case ARSessionState.readyToPlace:
-        break;
-    }
-
-    switch (_generationStage) {
-      case MeshyGenerationStage.missingProxyConfig:
-        return 'Server config required';
-      case MeshyGenerationStage.submitting:
-        return 'Submitting prompt';
-      case MeshyGenerationStage.previewing:
-        return 'Generating preview';
-      case MeshyGenerationStage.refining:
-        return 'Refining model';
-      case MeshyGenerationStage.error:
-        return 'Generation failed';
-      case MeshyGenerationStage.ready:
-        return _hasHorizontalPlane ? 'Tap to place' : 'Scan surfaces';
-      case MeshyGenerationStage.idle:
-        return 'Generate a model';
-    }
-  }
-
-  String get _statusMessage {
-    switch (_sessionState) {
-      case ARSessionState.checkingPermission:
-        return 'Checking camera permission...';
-      case ARSessionState.permissionRequired:
-        return 'Camera access is required before the AR session can start.';
-      case ARSessionState.permissionBlocked:
-        return 'Camera access is blocked. Open settings to allow the app to '
-            'use AR.';
-      case ARSessionState.checkingSupport:
-        return 'Opening the AR camera...';
-      case ARSessionState.initializing:
-        return 'Initializing the AR session...';
-      case ARSessionState.unsupported:
-      case ARSessionState.error:
-        return _sessionErrorMessage ?? 'The AR session could not start.';
-      case ARSessionState.placing:
-        return 'Anchoring the generated Meshy model to the detected plane...';
-      case ARSessionState.placed:
-        return 'Model placed. Reset to place it again or generate a new prompt.';
-      case ARSessionState.scanning:
-      case ARSessionState.readyToPlace:
-        break;
-    }
-
-    switch (_generationStage) {
-      case MeshyGenerationStage.missingProxyConfig:
-        return _proxyConfiguration.error ??
-            'The app is missing the Meshy proxy base URL.';
-      case MeshyGenerationStage.submitting:
-        return 'Sending your prompt to the local Meshy proxy...';
-      case MeshyGenerationStage.previewing:
-        return _buildProgressStatusMessage(
-          stageFallback: 'Meshy is creating a preview model from your prompt.',
-        );
-      case MeshyGenerationStage.refining:
-        return _buildProgressStatusMessage(
-          stageFallback:
-              'Meshy is refining the preview into a textured GLB model.',
-        );
-      case MeshyGenerationStage.error:
-        return _generationErrorMessage ?? 'Meshy could not generate a model.';
-      case MeshyGenerationStage.ready:
-        return _hasHorizontalPlane
-            ? 'Tap a horizontal surface to place the generated model.'
-            : 'Model ready. Move your phone slowly to detect a flat surface.';
-      case MeshyGenerationStage.idle:
-        return _hasHorizontalPlane
-            ? 'Enter a prompt, generate a model, then tap to place it.'
-            : 'Enter a prompt, generate a model, and move your phone slowly '
-                  'to detect a flat surface.';
-    }
-  }
-
-  String get _promptHelperText {
-    final currentJobSuffix = _currentJobId == null
-        ? ''
-        : ' Job $_currentJobId is active.';
-
-    switch (_generationStage) {
-      case MeshyGenerationStage.missingProxyConfig:
-        return _proxyConfiguration.error ??
-            'Set MESHY_PROXY_BASE_URL before running the app.';
-      case MeshyGenerationStage.submitting:
-        return 'Prompt accepted. Waiting for the preview task to start.'
-            '$currentJobSuffix';
-      case MeshyGenerationStage.previewing:
-        return _buildProgressHelperText(
-          fallback:
-              'Meshy preview task is running on the local proxy.'
-              '$currentJobSuffix',
-        );
-      case MeshyGenerationStage.refining:
-        return _buildProgressHelperText(
-          fallback:
-              'Preview complete. Meshy is refining the model now.'
-              '$currentJobSuffix',
-        );
-      case MeshyGenerationStage.ready:
-        return 'Meshy model ready. Tap a plane to place it.';
-      case MeshyGenerationStage.error:
-        return _generationErrorMessage ?? 'Meshy generation failed.';
-      case MeshyGenerationStage.idle:
-        return 'Run the proxy on your computer at http://nixos:8080. '
-            'Use --dart-define=MESHY_PROXY_BASE_URL=http://<LAN-IP>:8080 '
-            'to override it.';
-    }
-  }
-
-  String? get _primaryActionLabel {
-    switch (_sessionState) {
-      case ARSessionState.permissionRequired:
-        return 'Grant camera access';
-      case ARSessionState.permissionBlocked:
-        return 'Open settings';
-      case ARSessionState.checkingPermission:
-      case ARSessionState.checkingSupport:
-      case ARSessionState.initializing:
-      case ARSessionState.scanning:
-      case ARSessionState.readyToPlace:
-      case ARSessionState.placing:
-      case ARSessionState.placed:
-      case ARSessionState.unsupported:
-      case ARSessionState.error:
-        return null;
-    }
-  }
+  // -------------------------------------------------------------------------
+  // Lifecycle
+  // -------------------------------------------------------------------------
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _promptController.addListener(_handlePromptChanged);
-    _generationStage = _meshyClient == null
-        ? MeshyGenerationStage.missingProxyConfig
-        : MeshyGenerationStage.idle;
-    _generationErrorMessage = _proxyConfiguration.error;
+
+    if (_meshyClient == null) {
+      _generationStage = MeshyGenerationStage.missingProxyConfig;
+      _generationErrorMessage = _proxyConfiguration.error;
+    } else {
+      _restoreSession();
+      unawaited(_loadSavedModels());
+    }
     _ensureCameraPermission();
+  }
+
+  void _restoreSession() {
+    final job = GenerationSession.job;
+    if (_hasGeneratedModel) {
+      _generationStage = MeshyGenerationStage.ready;
+      _factsVisible = GenerationSession.facts.isNotEmpty;
+      _panelOpen = false;
+    }
+    if (job != null && !job.isTerminal) {
+      _currentJob = job;
+      _generationStage = _mapJobStatusToGenerationStage(job.status);
+      final token = ++_generationToken;
+      unawaited(_pollGenerationJob(token, job.jobId));
+    }
+  }
+
+  Future<void> _loadSavedModels() async {
+    final client = _meshyClient;
+    if (client == null) return;
+    try {
+      final models = await client.listSavedModels();
+      if (!mounted) return;
+      setState(() => _savedModels = models);
+    } catch (_) {
+      // The gallery is optional; generation still works without it.
+    }
   }
 
   @override
@@ -298,27 +174,36 @@ class _ARMeshyPageState extends State<ARMeshyPage> with WidgetsBindingObserver {
   }
 
   void _handlePromptChanged() {
-    if (!mounted) {
-      return;
-    }
-
-    setState(() {});
+    if (mounted) setState(() {});
   }
+
+  @override
+  void dispose() {
+    // Stops this page's polling loop. The job keeps running on the server
+    // and polling resumes from GenerationSession when the page reopens.
+    _generationToken++;
+    _promptController
+      ..removeListener(_handlePromptChanged)
+      ..dispose();
+    WidgetsBinding.instance.removeObserver(this);
+    _sessionManager?.dispose();
+    super.dispose();
+  }
+
+  // -------------------------------------------------------------------------
+  // Camera permission and AR session
+  // -------------------------------------------------------------------------
 
   Future<void> _ensureCameraPermission({bool requestIfNeeded = true}) async {
     _setSessionState(ARSessionState.checkingPermission);
 
     try {
       var status = await Permission.camera.status;
-      if (!mounted) {
-        return;
-      }
+      if (!mounted) return;
 
       if (!status.isGranted && requestIfNeeded) {
         status = await Permission.camera.request();
-        if (!mounted) {
-          return;
-        }
+        if (!mounted) return;
       }
 
       if (status.isGranted) {
@@ -351,10 +236,7 @@ class _ARMeshyPageState extends State<ARMeshyPage> with WidgetsBindingObserver {
 
       _setSessionState(ARSessionState.permissionRequired);
     } catch (error) {
-      if (!mounted) {
-        return;
-      }
-
+      if (!mounted) return;
       setState(() {
         _sessionState = ARSessionState.error;
         _sessionErrorMessage = 'Failed to check camera permission: $error';
@@ -368,7 +250,6 @@ class _ARMeshyPageState extends State<ARMeshyPage> with WidgetsBindingObserver {
     ARAnchorManager anchorManager,
     ARLocationManager locationManager,
   ) {
-    // The AR location manager is not needed for plane-based local placement.
     _sessionManager = sessionManager;
     _objectManager = objectManager;
     _anchorManager = anchorManager;
@@ -403,14 +284,13 @@ class _ARMeshyPageState extends State<ARMeshyPage> with WidgetsBindingObserver {
         showPlanes: true,
         showWorldOrigin: false,
         handleTaps: true,
-        handlePans: false,
-        handleRotation: false,
+        // Lets the presenter drag and rotate the generated model.
+        handlePans: true,
+        handleRotation: true,
       );
       objectManager.onInitialize();
 
-      if (!mounted) {
-        return;
-      }
+      if (!mounted) return;
 
       setState(() {
         _hasInitializedSession = true;
@@ -425,14 +305,8 @@ class _ARMeshyPageState extends State<ARMeshyPage> with WidgetsBindingObserver {
   }
 
   void _handlePlaneDetected(int planeCount) {
-    if (!mounted) {
-      return;
-    }
-
-    setState(() {
-      _planeCount = planeCount;
-      _hasHorizontalPlane = planeCount > 0;
-    });
+    if (!mounted) return;
+    setState(() => _hasHorizontalPlane = planeCount > 0);
     _syncReadyState();
   }
 
@@ -441,11 +315,12 @@ class _ARMeshyPageState extends State<ARMeshyPage> with WidgetsBindingObserver {
   ) async {
     final anchorManager = _anchorManager;
     final objectManager = _objectManager;
+    final modelUrl = _modelUrl;
     if (anchorManager == null ||
         objectManager == null ||
+        modelUrl == null ||
         !_hasInitializedSession ||
         !_hasHorizontalPlane ||
-        !_hasGeneratedModel ||
         _modelNode != null ||
         _sessionState == ARSessionState.placing) {
       return;
@@ -462,9 +337,7 @@ class _ARMeshyPageState extends State<ARMeshyPage> with WidgetsBindingObserver {
     try {
       final anchor = ARPlaneAnchor(transformation: hit.worldTransform);
       final didAddAnchor = await anchorManager.addAnchor(anchor) ?? false;
-      if (!mounted) {
-        return;
-      }
+      if (!mounted) return;
 
       if (!didAddAnchor) {
         setState(() {
@@ -477,16 +350,14 @@ class _ARMeshyPageState extends State<ARMeshyPage> with WidgetsBindingObserver {
 
       final node = ARNode(
         type: NodeType.webGLB,
-        uri: _generatedModelUrl!,
+        uri: modelUrl,
         scale: Vector3.all(_generatedModelScale),
         position: Vector3(0.0, 0.01, 0.0),
         rotation: Vector4(0.0, 1.0, 0.0, 0.0),
       );
 
       final didAddNode = await objectManager.addNode(node, planeAnchor: anchor);
-      if (!mounted) {
-        return;
-      }
+      if (!mounted) return;
 
       if (!(didAddNode ?? false)) {
         anchorManager.removeAnchor(anchor);
@@ -503,14 +374,13 @@ class _ARMeshyPageState extends State<ARMeshyPage> with WidgetsBindingObserver {
         _modelNode = node;
         _sessionState = ARSessionState.placed;
         _sessionErrorMessage = null;
-        _showPlacementUi = false;
+        _panelOpen = false;
+        _factsVisible = true;
       });
       _sessionManager?.showPlanes(false);
+      _ensureFacts();
     } catch (error) {
-      if (!mounted) {
-        return;
-      }
-
+      if (!mounted) return;
       setState(() {
         _sessionState = ARSessionState.error;
         _sessionErrorMessage = 'Failed to place the generated model: $error';
@@ -528,9 +398,7 @@ class _ARMeshyPageState extends State<ARMeshyPage> with WidgetsBindingObserver {
   }
 
   void _handleSessionError(String error) {
-    if (!mounted) {
-      return;
-    }
+    if (!mounted) return;
 
     final normalizedError = error.toLowerCase();
     final nextState =
@@ -548,6 +416,10 @@ class _ARMeshyPageState extends State<ARMeshyPage> with WidgetsBindingObserver {
     });
   }
 
+  // -------------------------------------------------------------------------
+  // Generation
+  // -------------------------------------------------------------------------
+
   Future<void> _handleGeneratePressed() async {
     final client = _meshyClient;
     if (client == null) {
@@ -559,38 +431,24 @@ class _ARMeshyPageState extends State<ARMeshyPage> with WidgetsBindingObserver {
     }
 
     final prompt = _promptController.text.trim();
-    if (prompt.isEmpty) {
-      setState(() {
-        _generationStage = MeshyGenerationStage.error;
-        _generationErrorMessage = 'Enter a text prompt before generating.';
-      });
-      return;
-    }
+    if (prompt.isEmpty) return;
 
     FocusManager.instance.primaryFocus?.unfocus();
 
+    // The model already on the table stays until the new one is ready.
     final generationToken = ++_generationToken;
-    await _prepareForNewGeneration();
-    if (!_isCurrentGeneration(generationToken)) {
-      return;
-    }
-
     setState(() {
       _generationStage = MeshyGenerationStage.submitting;
       _generationErrorMessage = null;
       _currentJob = null;
     });
-    _syncReadyState();
 
     try {
       final createdJob = await client.createJob(prompt);
-      if (!_isCurrentGeneration(generationToken)) {
-        return;
-      }
+      if (!_isCurrentGeneration(generationToken)) return;
 
-      setState(() {
-        _currentJob = createdJob;
-      });
+      GenerationSession.job = createdJob;
+      setState(() => _currentJob = createdJob);
       await _pollGenerationJob(generationToken, createdJob.jobId);
     } catch (error) {
       _setGenerationError(generationToken, _normalizeGenerationError(error));
@@ -599,25 +457,20 @@ class _ARMeshyPageState extends State<ARMeshyPage> with WidgetsBindingObserver {
 
   Future<void> _pollGenerationJob(int generationToken, String jobId) async {
     final client = _meshyClient;
-    if (client == null) {
-      return;
-    }
+    if (client == null) return;
 
     while (_isCurrentGeneration(generationToken)) {
       try {
         final job = await client.getJob(jobId);
-        if (!_isCurrentGeneration(generationToken)) {
-          return;
-        }
+        if (!_isCurrentGeneration(generationToken)) return;
 
-        setState(() {
-          _currentJob = job;
-        });
+        GenerationSession.job = job;
+        setState(() => _currentJob = job);
 
         if (job.status == MeshyJobStatus.error) {
           _setGenerationError(
             generationToken,
-            job.error ?? 'Meshy failed to generate a model.',
+            job.error ?? 'The 3D model could not be generated.',
           );
           return;
         }
@@ -627,17 +480,27 @@ class _ARMeshyPageState extends State<ARMeshyPage> with WidgetsBindingObserver {
           if (glbUrl == null || glbUrl.isEmpty) {
             _setGenerationError(
               generationToken,
-              'Meshy completed the job without returning a GLB URL.',
+              'The model finished without a downloadable file.',
             );
             return;
           }
 
-          setState(() {
-            _generatedModelUrl = glbUrl;
-            _generationStage = MeshyGenerationStage.ready;
-            _generationErrorMessage = null;
-          });
-          _syncReadyState();
+          // Facts may still be on their way; keep polling briefly for them.
+          if (!job.factsSettled) {
+            unawaited(_pollFactsOnly(generationToken, jobId));
+          }
+          await _activateModel(
+            url: glbUrl,
+            prompt: job.prompt,
+            facts: job.facts,
+            factsSource: job.factsSource,
+            factsError: switch (job.factsStatus) {
+              'error' => job.factsError ?? 'watsonx.ai could not answer.',
+              'disabled' => 'watsonx.ai is not configured on the Voxel server.',
+              _ => null,
+            },
+          );
+          unawaited(_loadSavedModels());
           return;
         }
 
@@ -654,31 +517,131 @@ class _ARMeshyPageState extends State<ARMeshyPage> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _prepareForNewGeneration() async {
+  Future<void> _pollFactsOnly(int generationToken, String jobId) async {
+    final client = _meshyClient;
+    if (client == null) return;
+    for (var attempt = 0; attempt < 20; attempt++) {
+      await Future<void>.delayed(_jobPollInterval);
+      if (!mounted || GenerationSession.job?.jobId != jobId) return;
+      try {
+        final job = await client.getJob(jobId);
+        if (!mounted) return;
+        if (job.factsSettled) {
+          GenerationSession.job = job;
+          GenerationSession.facts = job.facts;
+          GenerationSession.factsSource = job.factsSource;
+          setState(() {
+            _factsLoading = false;
+            _factsError = job.factsStatus == 'error' ? job.factsError : null;
+          });
+          return;
+        }
+      } catch (_) {
+        break;
+      }
+    }
+    if (!mounted || GenerationSession.job?.jobId != jobId) return;
+    if (GenerationSession.facts.isEmpty) {
+      setState(() {
+        _factsLoading = false;
+        _factsError ??= 'Lesson facts took too long. Tap try again.';
+      });
+    }
+  }
+
+  /// Makes [url] the active model, replacing anything already placed.
+  Future<void> _activateModel({
+    required String url,
+    required String prompt,
+    required List<String> facts,
+    String? factsSource,
+    String? factsError,
+    bool fromGeneration = true,
+  }) async {
     await _removePlacedModel();
+    if (!mounted) return;
+
+    GenerationSession.modelUrl = url;
+    GenerationSession.modelPrompt = prompt;
+    GenerationSession.facts = facts;
+    GenerationSession.factsSource = factsSource;
 
     setState(() {
-      _currentJob = null;
       _modelAnchor = null;
       _modelNode = null;
-      _generatedModelUrl = null;
-      _sessionErrorMessage = null;
-      _showPlacementUi = true;
+      // A saved model must not hide a generation that is still running.
+      if (fromGeneration || !_isGenerating) {
+        _generationStage = MeshyGenerationStage.ready;
+        _generationErrorMessage = null;
+      }
+      _factsError = factsError;
+      _factsLoading = facts.isEmpty && factsError == null;
+      _factsVisible = false;
+      _panelOpen = false;
     });
     _sessionManager?.showPlanes(true);
+    _syncReadyState();
+  }
+
+  /// Shows a saved model right away. A generation already running keeps
+  /// going and replaces it when it finishes.
+  Future<void> _useSavedModel(SavedModel model) async {
+    await _activateModel(
+      url: model.glbUrl,
+      prompt: model.prompt,
+      facts: model.facts,
+      factsSource: model.factsSource,
+      fromGeneration: false,
+    );
+    if (model.facts.isEmpty) _ensureFacts(force: true);
+  }
+
+  /// Fetches facts for the active model if the job did not provide them.
+  void _ensureFacts({bool force = false}) {
+    final prompt = GenerationSession.modelPrompt;
+    final client = _meshyClient;
+    if (prompt == null || client == null) return;
+    if (GenerationSession.facts.isNotEmpty) return;
+    final job = GenerationSession.job;
+    final jobStillWorking =
+        job != null && job.prompt == prompt && !job.factsSettled;
+    if (jobStillWorking && !force) return;
+    unawaited(_fetchFacts(prompt));
+  }
+
+  Future<void> _fetchFacts(String prompt) async {
+    final client = _meshyClient;
+    if (client == null) return;
+    setState(() {
+      _factsLoading = true;
+      _factsError = null;
+    });
+    try {
+      final result = await client.getFacts(prompt);
+      if (!mounted || GenerationSession.modelPrompt != prompt) return;
+      GenerationSession.facts = result.facts;
+      GenerationSession.factsSource = result.source;
+      setState(() => _factsLoading = false);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _factsLoading = false;
+        _factsError = _normalizeGenerationError(error);
+      });
+    }
   }
 
   Future<void> _resetPlacedModel() async {
     await _removePlacedModel();
-    if (!mounted) {
-      return;
-    }
+    if (!mounted) return;
 
     setState(() {
       _modelAnchor = null;
       _modelNode = null;
       _sessionErrorMessage = null;
-      _showPlacementUi = true;
+      if (_sessionState == ARSessionState.error) {
+        _sessionState = ARSessionState.scanning;
+      }
     });
     _sessionManager?.showPlanes(true);
     _syncReadyState();
@@ -691,12 +654,8 @@ class _ARMeshyPageState extends State<ARMeshyPage> with WidgetsBindingObserver {
     final modelAnchor = _modelAnchor;
 
     try {
-      if (modelNode != null) {
-        objectManager?.removeNode(modelNode);
-      }
-      if (modelAnchor != null) {
-        anchorManager?.removeAnchor(modelAnchor);
-      }
+      if (modelNode != null) objectManager?.removeNode(modelNode);
+      if (modelAnchor != null) anchorManager?.removeAnchor(modelAnchor);
     } catch (_) {
       // Cleanup failures are non-fatal for the next placement attempt.
     }
@@ -707,7 +666,6 @@ class _ARMeshyPageState extends State<ARMeshyPage> with WidgetsBindingObserver {
       await openAppSettings();
       return;
     }
-
     await _ensureCameraPermission();
   }
 
@@ -736,24 +694,19 @@ class _ARMeshyPageState extends State<ARMeshyPage> with WidgetsBindingObserver {
   }
 
   void _setGenerationError(int generationToken, String message) {
-    if (!_isCurrentGeneration(generationToken)) {
-      return;
-    }
+    if (!_isCurrentGeneration(generationToken)) return;
 
     setState(() {
       _generationStage = _meshyClient == null
           ? MeshyGenerationStage.missingProxyConfig
           : MeshyGenerationStage.error;
       _generationErrorMessage = message;
+      _panelOpen = true;
     });
-    _syncReadyState();
   }
 
   void _setSessionState(ARSessionState state) {
-    if (!mounted) {
-      return;
-    }
-
+    if (!mounted) return;
     setState(() {
       _sessionState = state;
       if (state != ARSessionState.error &&
@@ -779,362 +732,341 @@ class _ARMeshyPageState extends State<ARMeshyPage> with WidgetsBindingObserver {
   }
 
   String _normalizeGenerationError(Object error) {
-    if (error is MeshyProxyException) {
-      return error.message;
+    if (error is MeshyProxyException) return error.message;
+    if (error is TimeoutException) {
+      return 'The Voxel server did not answer. Check the connection.';
     }
-    return error.toString();
+    final text = error.toString();
+    if (text.contains('SocketException') || text.contains('Connection')) {
+      return 'Cannot reach the Voxel server at '
+          '${_meshyClient?.baseUri ?? kDefaultProxyBaseUrl}.';
+    }
+    return text;
   }
 
   bool _isCurrentGeneration(int generationToken) {
     return mounted && generationToken == _generationToken;
   }
 
-  IconData get _statusIcon {
-    if (_sessionState == ARSessionState.permissionRequired ||
-        _sessionState == ARSessionState.permissionBlocked) {
-      return Icons.videocam_rounded;
-    }
-    if (_sessionState == ARSessionState.unsupported ||
-        _sessionState == ARSessionState.error ||
-        _generationStage == MeshyGenerationStage.error ||
-        _generationStage == MeshyGenerationStage.missingProxyConfig) {
-      return Icons.warning_amber_rounded;
-    }
-    if (_sessionState == ARSessionState.readyToPlace ||
-        _sessionState == ARSessionState.placing ||
-        _sessionState == ARSessionState.placed) {
-      return Icons.touch_app_rounded;
-    }
-    return Icons.view_in_ar_rounded;
+  // -------------------------------------------------------------------------
+  // Presentation
+  // -------------------------------------------------------------------------
+
+  double? get _progressFraction {
+    final progress = _currentJob?.progress;
+    if (progress == null) return null;
+    // Preview is the first half of the bar, refine the second.
+    final stageOffset =
+        _generationStage == MeshyGenerationStage.refining ? 0.5 : 0.0;
+    return (stageOffset + (progress / 100.0) * 0.5).clamp(0.0, 1.0).toDouble();
   }
 
-  String get _planeChipLabel {
-    if (_sessionState == ARSessionState.permissionRequired ||
-        _sessionState == ARSessionState.permissionBlocked ||
-        _sessionState == ARSessionState.checkingPermission) {
-      return 'Camera permission pending';
-    }
-    if (_sessionState == ARSessionState.checkingSupport ||
-        _sessionState == ARSessionState.initializing) {
-      return 'Preparing AR session';
-    }
-    if (_sessionState == ARSessionState.unsupported ||
-        _sessionState == ARSessionState.error) {
-      return 'AR unavailable';
-    }
-    return _hasHorizontalPlane
-        ? 'Horizontal plane detected'
-        : 'Scanning for horizontal plane';
-  }
-
-  String get _generationChipLabel {
-    final stageLabel = _currentMeshyStageLabel;
-    final progressLabel = _currentProgressLabel;
-
+  String get _generationLabel {
     switch (_generationStage) {
-      case MeshyGenerationStage.missingProxyConfig:
-        return 'Proxy URL missing';
       case MeshyGenerationStage.submitting:
-        return 'Submitting prompt';
+        return 'Sending your idea...';
       case MeshyGenerationStage.previewing:
-        return stageLabel == null || progressLabel == null
-            ? 'Preview running'
-            : '$stageLabel $progressLabel';
+        return 'Sculpting the shape';
       case MeshyGenerationStage.refining:
-        return stageLabel == null || progressLabel == null
-            ? 'Refine running'
-            : '$stageLabel $progressLabel';
+        return 'Painting textures';
       case MeshyGenerationStage.ready:
         return 'Model ready';
       case MeshyGenerationStage.error:
-        return 'Generation error';
+        return 'Generation failed';
+      case MeshyGenerationStage.missingProxyConfig:
+        return 'Server not configured';
       case MeshyGenerationStage.idle:
-        return 'Ready for prompt';
+        return 'Describe any object';
     }
   }
 
-  @override
-  void dispose() {
-    _generationToken++;
-    _promptController
-      ..removeListener(_handlePromptChanged)
-      ..dispose();
-    WidgetsBinding.instance.removeObserver(this);
-    _sessionManager?.dispose();
-    super.dispose();
+  ({IconData icon, String title, String? message, bool busy}) get _status {
+    switch (_sessionState) {
+      case ARSessionState.checkingPermission:
+      case ARSessionState.checkingSupport:
+      case ARSessionState.initializing:
+        return (
+          icon: Icons.view_in_ar_rounded,
+          title: 'Starting AR',
+          message: null,
+          busy: true,
+        );
+      case ARSessionState.permissionRequired:
+        return (
+          icon: Icons.videocam_rounded,
+          title: 'Camera needed',
+          message: 'Allow camera access to use AR.',
+          busy: false,
+        );
+      case ARSessionState.permissionBlocked:
+        return (
+          icon: Icons.videocam_off_rounded,
+          title: 'Camera blocked',
+          message: 'Enable the camera for Voxel in Settings.',
+          busy: false,
+        );
+      case ARSessionState.unsupported:
+      case ARSessionState.error:
+        return (
+          icon: Icons.warning_amber_rounded,
+          title: 'AR problem',
+          message: _sessionErrorMessage,
+          busy: false,
+        );
+      case ARSessionState.placing:
+        return (
+          icon: Icons.touch_app_rounded,
+          title: 'Placing model',
+          message: null,
+          busy: true,
+        );
+      case ARSessionState.placed:
+        return (
+          icon: Icons.pan_tool_alt_rounded,
+          title: GenerationSession.modelPrompt ?? 'Model placed',
+          message: _isGenerating
+              ? '$_generationLabel in the background...'
+              : 'Drag to move. Twist with two fingers to rotate.',
+          busy: _isGenerating,
+        );
+      case ARSessionState.scanning:
+      case ARSessionState.readyToPlace:
+        if (_hasGeneratedModel) {
+          return (
+            icon: Icons.touch_app_rounded,
+            title: _hasHorizontalPlane ? 'Tap to place' : 'Find a surface',
+            message: _hasHorizontalPlane
+                ? 'Tap the grid to place "${GenerationSession.modelPrompt}".'
+                : 'Move the phone slowly over a table or the floor.',
+            busy: false,
+          );
+        }
+        return (
+          icon: Icons.auto_awesome_rounded,
+          title: _isGenerating ? _generationLabel : 'AI model generator',
+          message: _hasHorizontalPlane
+              ? 'Surface found.'
+              : 'Move the phone slowly to find a surface.',
+          busy: _isGenerating,
+        );
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final canGenerate =
-        !_isGenerating &&
-        _meshyClient != null &&
-        _promptController.text.trim().isNotEmpty;
+    final status = _status;
+    final primaryAction = switch (_sessionState) {
+      ARSessionState.permissionRequired => 'Allow camera',
+      ARSessionState.permissionBlocked => 'Open settings',
+      _ => null,
+    };
 
     return Scaffold(
-      extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        automaticallyImplyLeading: false,
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        iconTheme: const IconThemeData(color: Colors.white),
-      ),
+      backgroundColor: kVoxelBackground,
+      resizeToAvoidBottomInset: true,
       body: Stack(
         fit: StackFit.expand,
         children: [
-          const ColoredBox(color: _backgroundColor),
+          const ColoredBox(color: kVoxelBackground),
           if (_isCameraPermissionGranted)
             ARView(
               onARViewCreated: _onARViewCreated,
               planeDetectionConfig: PlaneDetectionConfig.horizontal,
             ),
-          if (_showPlacementUi)
-            SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 220),
-                child: Align(
-                  alignment: Alignment.topCenter,
-                  child: ARStatusOverlay(
-                    title: _statusTitle,
-                    message: _statusMessage,
-                    icon: _statusIcon,
-                    planeChipLabel: _planeChipLabel,
-                    generationChipLabel: _generationChipLabel,
-                    placementChipLabel: _modelNode != null
-                        ? 'Model anchored'
-                        : 'Single model mode',
-                    planeCount: _planeCount,
-                    primaryActionLabel: _primaryActionLabel,
-                    onPrimaryAction: _primaryActionLabel == null
-                        ? null
-                        : _handlePrimaryAction,
-                    showReset: _modelNode != null,
-                    onReset: _resetPlacedModel,
-                  ),
-                ),
+          SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final sideWidth = (constraints.maxWidth * 0.42)
+                      .clamp(260.0, 380.0)
+                      .toDouble();
+                  // The keyboard can shrink the height a lot in landscape.
+                  final panelMaxHeight = (constraints.maxHeight - 72)
+                      .clamp(80.0, double.infinity)
+                      .toDouble();
+                  final factsMaxHeight = (constraints.maxHeight - 60)
+                      .clamp(80.0, double.infinity)
+                      .toDouble();
+                  final factsWidth = (constraints.maxWidth * 0.36)
+                      .clamp(240.0, 340.0)
+                      .toDouble();
+                  return Stack(
+                    children: [
+                      // Status, top left.
+                      Positioned(
+                        top: 0,
+                        left: 0,
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(maxWidth: sideWidth),
+                          child: VoxelStatusPill(
+                            icon: status.icon,
+                            title: status.title,
+                            message: status.message,
+                            busy: status.busy,
+                          ),
+                        ),
+                      ),
+                      // Prompt panel or control bar, bottom left.
+                      Positioned(
+                        left: 0,
+                        bottom: 0,
+                        width: sideWidth,
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(maxHeight: panelMaxHeight),
+                          child: primaryAction != null
+                              ? FilledButton.icon(
+                                  style: voxelButtonStyle(),
+                                  onPressed: _handlePrimaryAction,
+                                  icon: const Icon(Icons.videocam_rounded),
+                                  label: Text(primaryAction.toUpperCase()),
+                                )
+                              : _panelOpen
+                              ? MeshyPromptPanel(
+                                  promptController: _promptController,
+                                  stageLabel: _generationLabel,
+                                  isGenerating: _isGenerating,
+                                  progress: _progressFraction,
+                                  errorText:
+                                      _generationStage ==
+                                              MeshyGenerationStage.error ||
+                                          _generationStage ==
+                                              MeshyGenerationStage
+                                                  .missingProxyConfig
+                                      ? _generationErrorMessage
+                                      : null,
+                                  savedModels: _savedModels,
+                                  onGenerate:
+                                      !_isGenerating &&
+                                          _meshyClient != null &&
+                                          _promptController.text
+                                              .trim()
+                                              .isNotEmpty
+                                      ? _handleGeneratePressed
+                                      : null,
+                                  onUseSaved: _useSavedModel,
+                                  onSuggestion: (text) =>
+                                      _promptController.text = text,
+                                  onCollapse: _hasGeneratedModel
+                                      ? () => setState(() => _panelOpen = false)
+                                      : null,
+                                )
+                              : _ControlBar(
+                                  hasPlacedModel: _modelNode != null,
+                                  factsVisible: _factsVisible,
+                                  isGenerating: _isGenerating,
+                                  progress: _progressFraction,
+                                  onNewModel: () =>
+                                      setState(() => _panelOpen = true),
+                                  onMove: _resetPlacedModel,
+                                  onToggleFacts: () {
+                                    setState(
+                                      () => _factsVisible = !_factsVisible,
+                                    );
+                                    if (_factsVisible) _ensureFacts();
+                                  },
+                                ),
+                        ),
+                      ),
+                      // watsonx facts, right side under the Back button.
+                      if (_factsVisible && GenerationSession.modelPrompt != null)
+                        Positioned(
+                          top: 60,
+                          right: 0,
+                          width: factsWidth,
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(maxHeight: factsMaxHeight),
+                            child: FactsPanel(
+                              topic: GenerationSession.modelPrompt!,
+                              facts: GenerationSession.facts,
+                              source: GenerationSession.factsSource,
+                              loading: _factsLoading,
+                              error: _factsError,
+                              onRetry: () => _ensureFacts(force: true),
+                              onClose: () =>
+                                  setState(() => _factsVisible = false),
+                            ),
+                          ),
+                        ),
+                    ],
+                  );
+                },
               ),
             ),
-          if (_showPlacementUi)
-            SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Align(
-                  alignment: Alignment.bottomCenter,
-                  child: MeshyPromptPanel(
-                    promptController: _promptController,
-                    helperText: _promptHelperText,
-                    generateLabel: _generateButtonLabel,
-                    onGenerate: canGenerate ? _handleGeneratePressed : null,
-                  ),
-                ),
-              ),
-            ),
+          ),
         ],
       ),
     );
   }
-
-  String get _generateButtonLabel {
-    switch (_generationStage) {
-      case MeshyGenerationStage.idle:
-      case MeshyGenerationStage.ready:
-      case MeshyGenerationStage.error:
-        return 'Generate model';
-      case MeshyGenerationStage.missingProxyConfig:
-        return 'Proxy required';
-      case MeshyGenerationStage.submitting:
-        return 'Submitting...';
-      case MeshyGenerationStage.previewing:
-        return 'Previewing...';
-      case MeshyGenerationStage.refining:
-        return 'Refining...';
-    }
-  }
-
-  String _buildProgressStatusMessage({required String stageFallback}) {
-    final stageLabel = _currentMeshyStageLabel;
-    final progressLabel = _currentProgressLabel;
-    final rawStatus = _currentJob?.meshyStatus;
-    final updateAgeLabel = _lastProgressUpdateLabel;
-
-    if (stageLabel == null && progressLabel == null && rawStatus == null) {
-      return stageFallback;
-    }
-
-    final baseMessage = progressLabel == null
-        ? '${stageLabel ?? 'Meshy'} is still running upstream.'
-        : '${stageLabel ?? 'Meshy'} is $progressLabel complete.';
-    final statusMessage = rawStatus == null ? '' : ' Meshy status: $rawStatus.';
-    final staleMessage = updateAgeLabel == null
-        ? ''
-        : _isProgressUpdateStale
-        ? ' Progress has not changed for $updateAgeLabel.'
-        : ' Last progress update $updateAgeLabel.';
-
-    return '$baseMessage$statusMessage$staleMessage'.trim();
-  }
-
-  String _buildProgressHelperText({required String fallback}) {
-    final taskId = _currentMeshyTaskId;
-    final rawStatus = _currentJob?.meshyStatus;
-    final progressLabel = _currentProgressLabel;
-    final updateAgeLabel = _lastProgressUpdateLabel;
-
-    if (taskId == null && rawStatus == null && progressLabel == null) {
-      return fallback;
-    }
-
-    final parts = <String>[
-      if (taskId != null) 'Task $taskId',
-      if (rawStatus != null) 'is $rawStatus',
-      if (progressLabel != null) 'at $progressLabel',
-    ];
-    final body = parts.join(' ');
-    final timing = updateAgeLabel == null
-        ? ''
-        : _isProgressUpdateStale
-        ? ' Progress has been unchanged for $updateAgeLabel.'
-        : ' Last progress update $updateAgeLabel.';
-
-    return '$body.$timing'.trim();
-  }
-
-  String? get _lastProgressUpdateLabel {
-    final updatedAt = _currentJob?.updatedAt;
-    if (updatedAt == null) {
-      return null;
-    }
-
-    final diff = DateTime.now().toUtc().difference(updatedAt);
-    if (diff.inSeconds < 5) {
-      return 'just now';
-    }
-    if (diff.inSeconds < 60) {
-      return '${diff.inSeconds}s ago';
-    }
-    if (diff.inMinutes < 60) {
-      return '${diff.inMinutes}m ago';
-    }
-    return '${diff.inHours}h ago';
-  }
 }
 
-class ARStatusOverlay extends StatelessWidget {
-  const ARStatusOverlay({
-    super.key,
-    required this.title,
-    required this.message,
-    required this.icon,
-    required this.planeChipLabel,
-    required this.generationChipLabel,
-    required this.placementChipLabel,
-    required this.planeCount,
-    required this.primaryActionLabel,
-    required this.onPrimaryAction,
-    required this.showReset,
-    required this.onReset,
+/// Compact controls shown once a model is ready, so the AR view stays clear.
+class _ControlBar extends StatelessWidget {
+  const _ControlBar({
+    required this.hasPlacedModel,
+    required this.factsVisible,
+    required this.isGenerating,
+    required this.progress,
+    required this.onNewModel,
+    required this.onMove,
+    required this.onToggleFacts,
   });
 
-  final String title;
-  final String message;
-  final IconData icon;
-  final String planeChipLabel;
-  final String generationChipLabel;
-  final String placementChipLabel;
-  final int planeCount;
-  final String? primaryActionLabel;
-  final VoidCallback? onPrimaryAction;
-  final bool showReset;
-  final VoidCallback onReset;
+  final bool hasPlacedModel;
+  final bool factsVisible;
+  final bool isGenerating;
+  final double? progress;
+  final VoidCallback onNewModel;
+  final VoidCallback onMove;
+  final VoidCallback onToggleFacts;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.72),
-        borderRadius: BorderRadius.circular(24),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (isGenerating)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: SizedBox(
+              width: 220,
+              child: LinearProgressIndicator(
+                value: progress,
+                color: kVoxelPrimary,
+                backgroundColor: Colors.white12,
+              ),
+            ),
+          ),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
           children: [
-            Row(
-              children: [
-                Icon(icon, color: colorScheme.primary),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    title,
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ],
+            FilledButton.icon(
+              style: voxelButtonStyle(compact: true),
+              onPressed: onNewModel,
+              icon: const Icon(Icons.auto_awesome_rounded, size: 16),
+              label: const Text('NEW MODEL'),
             ),
-            const SizedBox(height: 12),
-            Text(
-              message,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: Colors.white.withValues(alpha: 0.92),
-              ),
-            ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                _OverlayChip(
-                  label: planeChipLabel,
-                  icon: Icons.layers_outlined,
-                ),
-                _OverlayChip(
-                  label: generationChipLabel,
-                  icon: Icons.auto_awesome_rounded,
-                ),
-                _OverlayChip(
-                  label: placementChipLabel,
-                  icon: showReset
-                      ? Icons.lock_outline_rounded
-                      : Icons.radio_button_checked_rounded,
-                ),
-                _OverlayChip(
-                  label: planeCount == 0
-                      ? 'No planes yet'
-                      : '$planeCount plane${planeCount == 1 ? '' : 's'} tracked',
-                  icon: Icons.grid_view_rounded,
-                ),
-              ],
-            ),
-            if (primaryActionLabel != null) ...[
-              const SizedBox(height: 16),
+            if (hasPlacedModel)
               FilledButton.icon(
-                onPressed: onPrimaryAction,
-                icon: Icon(
-                  primaryActionLabel == 'Open settings'
-                      ? Icons.settings_rounded
-                      : Icons.videocam_rounded,
-                ),
-                label: Text(primaryActionLabel!),
+                style: voxelButtonStyle(compact: true),
+                onPressed: onMove,
+                icon: const Icon(Icons.open_with_rounded, size: 16),
+                label: const Text('RE-PLACE'),
               ),
-            ],
-            if (showReset) ...[
-              const SizedBox(height: 16),
-              FilledButton.icon(
-                onPressed: onReset,
-                icon: const Icon(Icons.refresh_rounded),
-                label: const Text('Reset placement'),
+            FilledButton.icon(
+              style: voxelButtonStyle(compact: true),
+              onPressed: onToggleFacts,
+              icon: Icon(
+                factsVisible ? Icons.visibility_off_rounded : Icons.school_rounded,
+                size: 16,
               ),
-            ],
+              label: Text(factsVisible ? 'HIDE FACTS' : 'LEARN'),
+            ),
           ],
         ),
-      ),
+      ],
     );
   }
 }
@@ -1143,89 +1075,175 @@ class MeshyPromptPanel extends StatelessWidget {
   const MeshyPromptPanel({
     super.key,
     required this.promptController,
-    required this.helperText,
-    required this.generateLabel,
+    required this.stageLabel,
+    required this.isGenerating,
     required this.onGenerate,
+    this.progress,
+    this.errorText,
+    this.savedModels = const <SavedModel>[],
+    this.onUseSaved,
+    this.onSuggestion,
+    this.onCollapse,
   });
 
   final TextEditingController promptController;
-  final String helperText;
-  final String generateLabel;
+  final String stageLabel;
+  final bool isGenerating;
+  final double? progress;
+  final String? errorText;
   final VoidCallback? onGenerate;
+  final List<SavedModel> savedModels;
+  final ValueChanged<SavedModel>? onUseSaved;
+  final ValueChanged<String>? onSuggestion;
+  final VoidCallback? onCollapse;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
     return DecoratedBox(
-      decoration: BoxDecoration(
-        color: const Color(0xFF10151F).withValues(alpha: 0.92),
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
+      decoration: voxelPanelDecoration(),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              'Meshy Prompt',
-              style: theme.textTheme.titleMedium?.copyWith(
-                color: Colors.white,
-                fontWeight: FontWeight.w600,
-              ),
+            Row(
+              children: [
+                const Icon(
+                  Icons.auto_awesome_rounded,
+                  color: kVoxelPrimary,
+                  size: 18,
+                ),
+                const SizedBox(width: 8),
+                const Expanded(
+                  child: Text(
+                    'CREATE A 3D MODEL',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 1.1,
+                    ),
+                  ),
+                ),
+                if (onCollapse != null)
+                  IconButton(
+                    visualDensity: VisualDensity.compact,
+                    tooltip: 'Hide',
+                    onPressed: onCollapse,
+                    icon: const Icon(
+                      Icons.expand_more_rounded,
+                      color: Colors.white54,
+                    ),
+                  ),
+              ],
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 8),
             TextField(
               controller: promptController,
+              enabled: !isGenerating,
               minLines: 1,
-              maxLines: 3,
+              maxLines: 2,
               textInputAction: TextInputAction.done,
-              style: const TextStyle(color: Colors.white),
+              onSubmitted: (_) => onGenerate?.call(),
+              style: const TextStyle(color: Colors.white, fontSize: 14),
               decoration: InputDecoration(
-                hintText: 'Example: a carved jade fox statue',
+                isDense: true,
+                hintText: 'Describe an object, e.g. a carved jade fox',
                 hintStyle: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.45),
+                  color: Colors.white.withValues(alpha: 0.4),
+                  fontSize: 13,
                 ),
                 filled: true,
-                fillColor: Colors.black.withValues(alpha: 0.22),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(18),
-                  borderSide: BorderSide(
-                    color: Colors.white.withValues(alpha: 0.08),
-                  ),
-                ),
+                fillColor: Colors.black.withValues(alpha: 0.3),
+                border: const OutlineInputBorder(),
                 enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(18),
                   borderSide: BorderSide(
-                    color: Colors.white.withValues(alpha: 0.08),
+                    color: kVoxelPrimary.withValues(alpha: 0.25),
                   ),
                 ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(18),
-                  borderSide: BorderSide(
-                    color: theme.colorScheme.primary.withValues(alpha: 0.7),
-                  ),
+                focusedBorder: const OutlineInputBorder(
+                  borderSide: BorderSide(color: kVoxelPrimary),
                 ),
               ),
             ),
-            const SizedBox(height: 12),
-            Text(
-              helperText,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: Colors.white.withValues(alpha: 0.82),
+            if (!isGenerating && onSuggestion != null) ...[
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final suggestion in kSuggestedPrompts)
+                    _ChipButton(
+                      label: suggestion,
+                      onTap: () => onSuggestion!(suggestion),
+                    ),
+                ],
               ),
-            ),
-            const SizedBox(height: 16),
+            ],
+            if (isGenerating) ...[
+              const SizedBox(height: 10),
+              Text(
+                stageLabel,
+                style: const TextStyle(color: kVoxelLight, fontSize: 12),
+              ),
+              const SizedBox(height: 6),
+              LinearProgressIndicator(
+                value: progress,
+                color: kVoxelPrimary,
+                backgroundColor: Colors.white12,
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Takes a few minutes. You can switch screens; it keeps going.',
+                style: TextStyle(
+                  color: Colors.white.withValues(alpha: 0.5),
+                  fontSize: 11,
+                ),
+              ),
+            ],
+            if (errorText != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                errorText!,
+                style: const TextStyle(color: Color(0xFFFF8A80), fontSize: 12),
+              ),
+            ],
+            const SizedBox(height: 10),
             SizedBox(
               width: double.infinity,
               child: FilledButton.icon(
+                style: voxelButtonStyle(),
                 onPressed: onGenerate,
                 icon: const Icon(Icons.auto_awesome_rounded),
-                label: Text(generateLabel),
+                label: Text(isGenerating ? 'GENERATING...' : 'GENERATE'),
               ),
             ),
+            if (savedModels.isNotEmpty && onUseSaved != null) ...[
+              const SizedBox(height: 12),
+              Text(
+                'SAVED MODELS',
+                style: TextStyle(
+                  color: Colors.white.withValues(alpha: 0.6),
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 1.1,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final model in savedModels.take(8))
+                    _ChipButton(
+                      label: model.prompt,
+                      icon: Icons.view_in_ar_rounded,
+                      onTap: () => onUseSaved!(model),
+                    ),
+                ],
+              ),
+            ],
           ],
         ),
       ),
@@ -1233,32 +1251,39 @@ class MeshyPromptPanel extends StatelessWidget {
   }
 }
 
-class _OverlayChip extends StatelessWidget {
-  const _OverlayChip({required this.label, required this.icon});
+class _ChipButton extends StatelessWidget {
+  const _ChipButton({required this.label, required this.onTap, this.icon});
 
   final String label;
-  final IconData icon;
+  final VoidCallback onTap;
+  final IconData? icon;
 
   @override
   Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(999),
+      child: Ink(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: kVoxelPrimary.withValues(alpha: 0.08),
+          border: Border.all(color: kVoxelPrimary.withValues(alpha: 0.35)),
+          borderRadius: BorderRadius.circular(999),
+        ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 16, color: Colors.white70),
-            const SizedBox(width: 8),
-            Text(
-              label,
-              style: Theme.of(
-                context,
-              ).textTheme.labelLarge?.copyWith(color: Colors.white),
+            if (icon != null) ...[
+              Icon(icon, size: 13, color: kVoxelLight),
+              const SizedBox(width: 4),
+            ],
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 200),
+              child: Text(
+                label,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: Colors.white, fontSize: 12),
+              ),
             ),
           ],
         ),
