@@ -11,11 +11,14 @@ import 'package:ar_flutter_plugin_2/managers/ar_session_manager.dart';
 import 'package:ar_flutter_plugin_2/models/ar_anchor.dart';
 import 'package:ar_flutter_plugin_2/models/ar_hittest_result.dart';
 import 'package:ar_flutter_plugin_2/models/ar_node.dart';
+import 'package:ar_flutter_plugin_2/models/hand_gesture_frame.dart';
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:vector_math/vector_math_64.dart' hide Colors;
 
+import 'hand_gesture_interpreter.dart';
 import 'meshy_proxy_client.dart';
+import 'model_gestures.dart';
 import 'voxel_ui.dart';
 
 const _jobPollInterval = Duration(seconds: 3);
@@ -107,6 +110,24 @@ class _ARMeshyPageState extends State<ARMeshyPage> with WidgetsBindingObserver {
   bool _factsLoading = false;
   String? _factsError;
   List<SavedModel> _savedModels = const <SavedModel>[];
+  bool _libraryLoading = false;
+  String? _libraryError;
+  int _libraryToken = 0;
+
+  // Hand and touch gestures for the placed model.
+  final HandGestureInterpreter _handInterpreter = HandGestureInterpreter();
+  late final TwoFingerPinchTracker _touchPinch = TwoFingerPinchTracker(
+    onStart: () => _manipulator?.touchScaleStart(),
+    onUpdate: (ratio) => _manipulator?.touchScaleUpdate(ratio),
+  );
+  final ValueNotifier<List<HandIndicator>> _handIndicators =
+      ValueNotifier<List<HandIndicator>>(const <HandIndicator>[]);
+  ModelManipulator? _manipulator;
+
+  /// The presenter's choice; tracking only runs while a model is placed.
+  bool _handControlWanted = true;
+  HandTrackingStatus _handStatus = HandTrackingStatus.off;
+  int _handToken = 0;
 
   MeshyProxyClient? get _meshyClient => _proxyConfiguration.client;
 
@@ -134,6 +155,7 @@ class _ARMeshyPageState extends State<ARMeshyPage> with WidgetsBindingObserver {
       _generationErrorMessage = _proxyConfiguration.error;
     } else {
       _restoreSession();
+      _libraryLoading = true;
       unawaited(_loadSavedModels());
     }
     _ensureCameraPermission();
@@ -154,15 +176,40 @@ class _ARMeshyPageState extends State<ARMeshyPage> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _loadSavedModels() async {
+  /// Fetches the saved model library. Returns the models, or null if the
+  /// server could not be reached (the panel then shows the error).
+  Future<List<SavedModel>?> _loadSavedModels() async {
     final client = _meshyClient;
-    if (client == null) return;
+    if (client == null) return null;
+    final token = ++_libraryToken;
+    if (!_libraryLoading) setState(() => _libraryLoading = true);
     try {
       final models = await client.listSavedModels();
+      if (!mounted || token != _libraryToken) return models;
+      setState(() {
+        _savedModels = models;
+        _libraryError = null;
+        _libraryLoading = false;
+      });
+      return models;
+    } catch (error) {
+      if (!mounted || token != _libraryToken) return null;
+      setState(() {
+        _libraryLoading = false;
+        _libraryError = _normalizeGenerationError(error);
+      });
+      return null;
+    }
+  }
+
+  /// The server saves a finished model to the library after downloading
+  /// it, which can land a few seconds after the job reports completed.
+  Future<void> _refreshLibraryUntilSaved(String jobId) async {
+    for (var attempt = 0; attempt < 6; attempt++) {
       if (!mounted) return;
-      setState(() => _savedModels = models);
-    } catch (_) {
-      // The gallery is optional; generation still works without it.
+      final models = await _loadSavedModels();
+      if (models != null && models.any((m) => m.id == jobId)) return;
+      await Future<void>.delayed(const Duration(seconds: 4));
     }
   }
 
@@ -170,6 +217,11 @@ class _ARMeshyPageState extends State<ARMeshyPage> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _ensureCameraPermission(requestIfNeeded: false);
+      if (_libraryError != null) unawaited(_loadSavedModels());
+      if (_modelNode != null) unawaited(_syncHandTracking());
+    } else if (state == AppLifecycleState.paused) {
+      // No point running the hand model while the camera is paused.
+      unawaited(_stopHandTracking());
     }
   }
 
@@ -182,6 +234,9 @@ class _ARMeshyPageState extends State<ARMeshyPage> with WidgetsBindingObserver {
     // Stops this page's polling loop. The job keeps running on the server
     // and polling resumes from GenerationSession when the page reopens.
     _generationToken++;
+    _handToken++;
+    _sessionManager?.onHandGesture = null;
+    _handIndicators.dispose();
     _promptController
       ..removeListener(_handlePromptChanged)
       ..dispose();
@@ -257,6 +312,7 @@ class _ARMeshyPageState extends State<ARMeshyPage> with WidgetsBindingObserver {
     sessionManager.onError = _handleSessionError;
     sessionManager.onPlaneDetected = _handlePlaneDetected;
     sessionManager.onPlaneOrPointTap = _handlePlaneOrPointTap;
+    sessionManager.onHandGesture = _handleHandGesture;
 
     if (_isCameraPermissionGranted) {
       _initializeSession();
@@ -266,10 +322,15 @@ class _ARMeshyPageState extends State<ARMeshyPage> with WidgetsBindingObserver {
   void _initializeSession() {
     final sessionManager = _sessionManager;
     final objectManager = _objectManager;
+    if (_hasInitializedSession && _isCameraPermissionGranted) {
+      // Coming back from the background: the session is already running,
+      // so leave the "Starting AR" state the permission check put us in.
+      _syncReadyState();
+      return;
+    }
     if (sessionManager == null ||
         objectManager == null ||
         !_isCameraPermissionGranted ||
-        _hasInitializedSession ||
         _isConfiguringSession) {
       return;
     }
@@ -379,6 +440,7 @@ class _ARMeshyPageState extends State<ARMeshyPage> with WidgetsBindingObserver {
       });
       _sessionManager?.showPlanes(false);
       _ensureFacts();
+      _attachGestures(objectManager, node);
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -500,7 +562,7 @@ class _ARMeshyPageState extends State<ARMeshyPage> with WidgetsBindingObserver {
               _ => null,
             },
           );
-          unawaited(_loadSavedModels());
+          unawaited(_refreshLibraryUntilSaved(job.jobId));
           return;
         }
 
@@ -648,6 +710,7 @@ class _ARMeshyPageState extends State<ARMeshyPage> with WidgetsBindingObserver {
   }
 
   Future<void> _removePlacedModel() async {
+    _detachGestures();
     final objectManager = _objectManager;
     final anchorManager = _anchorManager;
     final modelNode = _modelNode;
@@ -749,6 +812,89 @@ class _ARMeshyPageState extends State<ARMeshyPage> with WidgetsBindingObserver {
   }
 
   // -------------------------------------------------------------------------
+  // Hand and touch gestures on the placed model
+  // -------------------------------------------------------------------------
+
+  void _attachGestures(ARObjectManager objectManager, ARNode node) {
+    _manipulator = ModelManipulator(
+      drag: (from, to) => objectManager.dragNodeOnScreen(
+        node,
+        fromX: from.dx,
+        fromY: from.dy,
+        toX: to.dx,
+        toY: to.dy,
+      ),
+      scale: (scale) => objectManager.setNodeRelativeScale(node, scale),
+      rotate: (degrees) => objectManager.rotateNodeBy(node, degrees),
+    );
+    // Takes scale over from SceneView's own pinch, which only works when
+    // both fingers start on the model and clamps to absolute sizes.
+    unawaited(objectManager.setNodeRelativeScale(node, 1.0));
+    unawaited(_syncHandTracking());
+  }
+
+  void _detachGestures() {
+    _manipulator = null;
+    unawaited(_stopHandTracking());
+  }
+
+  /// Starts or stops hand tracking to match the toggle and whether a model
+  /// is placed. Tracking only runs while there is something to move, so the
+  /// hand model costs nothing the rest of the time.
+  Future<void> _syncHandTracking() async {
+    final sessionManager = _sessionManager;
+    if (sessionManager == null || !mounted) return;
+    if (!_handControlWanted || _modelNode == null) {
+      await _stopHandTracking();
+      return;
+    }
+    if (_handStatus == HandTrackingStatus.on ||
+        _handStatus == HandTrackingStatus.starting) {
+      return;
+    }
+    final token = ++_handToken;
+    setState(() => _handStatus = HandTrackingStatus.starting);
+    final started = await sessionManager.setHandTracking(true);
+    if (!mounted || token != _handToken) return;
+    if (_modelNode == null || !_handControlWanted) {
+      if (started) await sessionManager.setHandTracking(false);
+      if (mounted) setState(() => _handStatus = HandTrackingStatus.off);
+      return;
+    }
+    setState(
+      () => _handStatus = started
+          ? HandTrackingStatus.on
+          : HandTrackingStatus.unavailable,
+    );
+  }
+
+  Future<void> _stopHandTracking() async {
+    _handToken++;
+    _handInterpreter.reset();
+    final wasRunning =
+        _handStatus == HandTrackingStatus.on ||
+        _handStatus == HandTrackingStatus.starting;
+    if (!mounted) return;
+    _handIndicators.value = const <HandIndicator>[];
+    if (_handStatus != HandTrackingStatus.off) {
+      setState(() => _handStatus = HandTrackingStatus.off);
+    }
+    if (wasRunning) await _sessionManager?.setHandTracking(false);
+  }
+
+  void _handleHandGesture(HandGestureFrame frame) {
+    if (!mounted || _handStatus != HandTrackingStatus.on) return;
+    final commands = _handInterpreter.ingest(frame);
+    _manipulator?.applyHandCommands(commands);
+    _handIndicators.value = _handInterpreter.indicators;
+  }
+
+  void _toggleHandControl() {
+    setState(() => _handControlWanted = !_handControlWanted);
+    unawaited(_syncHandTracking());
+  }
+
+  // -------------------------------------------------------------------------
   // Presentation
   // -------------------------------------------------------------------------
 
@@ -826,7 +972,9 @@ class _ARMeshyPageState extends State<ARMeshyPage> with WidgetsBindingObserver {
           title: GenerationSession.modelPrompt ?? 'Model placed',
           message: _isGenerating
               ? '$_generationLabel in the background...'
-              : 'Drag to move. Twist with two fingers to rotate.',
+              : _handStatus == HandTrackingStatus.on
+              ? 'Pinch the air to grab it. Two hands zoom and turn.'
+              : 'Drag to move. Pinch to zoom. Twist to turn.',
           busy: _isGenerating,
         );
       case ARSessionState.scanning:
@@ -860,6 +1008,12 @@ class _ARMeshyPageState extends State<ARMeshyPage> with WidgetsBindingObserver {
       ARSessionState.permissionBlocked => 'Open settings',
       _ => null,
     };
+    final media = MediaQuery.of(context);
+    if (media.size.height > 0) {
+      _handInterpreter.viewAspect = media.size.width / media.size.height;
+    }
+    final keyboardOpen = media.viewInsets.bottom > 0;
+    final hasPlacedModel = _modelNode != null;
 
     return Scaffold(
       backgroundColor: kVoxelBackground,
@@ -869,28 +1023,58 @@ class _ARMeshyPageState extends State<ARMeshyPage> with WidgetsBindingObserver {
         children: [
           const ColoredBox(color: kVoxelBackground),
           if (_isCameraPermissionGranted)
-            ARView(
-              onARViewCreated: _onARViewCreated,
-              planeDetectionConfig: PlaneDetectionConfig.horizontal,
+            // A Listener does not join the gesture arena, so the AR view
+            // still gets every touch (tap to place, drag, twist) while a two
+            // finger pinch anywhere on screen zooms the placed model.
+            Listener(
+              behavior: HitTestBehavior.translucent,
+              onPointerDown: _touchPinch.handleDown,
+              onPointerMove: _touchPinch.handleMove,
+              onPointerUp: _touchPinch.handleUp,
+              onPointerCancel: _touchPinch.handleUp,
+              child: ARView(
+                onARViewCreated: _onARViewCreated,
+                planeDetectionConfig: PlaneDetectionConfig.horizontal,
+              ),
+            ),
+          if (hasPlacedModel)
+            IgnorePointer(
+              child: ValueListenableBuilder<List<HandIndicator>>(
+                valueListenable: _handIndicators,
+                builder: (context, hands, _) => CustomPaint(
+                  painter: HandOverlayPainter(hands),
+                  size: Size.infinite,
+                ),
+              ),
             ),
           SafeArea(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+              padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
               child: LayoutBuilder(
                 builder: (context, constraints) {
-                  final sideWidth = (constraints.maxWidth * 0.42)
-                      .clamp(260.0, 380.0)
+                  final sideWidth = (constraints.maxWidth * 0.31)
+                      .clamp(220.0, 280.0)
                       .toDouble();
                   // The keyboard can shrink the height a lot in landscape.
-                  final panelMaxHeight = (constraints.maxHeight - 72)
-                      .clamp(80.0, double.infinity)
+                  final panelMaxHeight = (constraints.maxHeight - 52)
+                      .clamp(72.0, double.infinity)
                       .toDouble();
-                  final factsMaxHeight = (constraints.maxHeight - 60)
-                      .clamp(80.0, double.infinity)
+                  final showLibrary = !keyboardOpen;
+                  const libraryReserve = 76.0;
+                  const factsTop = 56.0;
+                  final factsMaxHeight =
+                      (constraints.maxHeight -
+                              factsTop -
+                              (showLibrary ? libraryReserve : 0))
+                          .clamp(72.0, double.infinity)
+                          .toDouble();
+                  final factsWidth = (constraints.maxWidth * 0.28)
+                      .clamp(200.0, 250.0)
                       .toDouble();
-                  final factsWidth = (constraints.maxWidth * 0.36)
-                      .clamp(240.0, 340.0)
-                      .toDouble();
+                  final libraryMaxWidth =
+                      (constraints.maxWidth - sideWidth - 12)
+                          .clamp(160.0, 420.0)
+                          .toDouble();
                   return Stack(
                     children: [
                       // Status, top left.
@@ -916,9 +1100,12 @@ class _ARMeshyPageState extends State<ARMeshyPage> with WidgetsBindingObserver {
                           constraints: BoxConstraints(maxHeight: panelMaxHeight),
                           child: primaryAction != null
                               ? FilledButton.icon(
-                                  style: voxelButtonStyle(),
+                                  style: voxelButtonStyle(compact: true),
                                   onPressed: _handlePrimaryAction,
-                                  icon: const Icon(Icons.videocam_rounded),
+                                  icon: const Icon(
+                                    Icons.videocam_rounded,
+                                    size: 16,
+                                  ),
                                   label: Text(primaryAction.toUpperCase()),
                                 )
                               : _panelOpen
@@ -935,7 +1122,6 @@ class _ARMeshyPageState extends State<ARMeshyPage> with WidgetsBindingObserver {
                                                   .missingProxyConfig
                                       ? _generationErrorMessage
                                       : null,
-                                  savedModels: _savedModels,
                                   onGenerate:
                                       !_isGenerating &&
                                           _meshyClient != null &&
@@ -944,7 +1130,6 @@ class _ARMeshyPageState extends State<ARMeshyPage> with WidgetsBindingObserver {
                                               .isNotEmpty
                                       ? _handleGeneratePressed
                                       : null,
-                                  onUseSaved: _useSavedModel,
                                   onSuggestion: (text) =>
                                       _promptController.text = text,
                                   onCollapse: _hasGeneratedModel
@@ -952,13 +1137,16 @@ class _ARMeshyPageState extends State<ARMeshyPage> with WidgetsBindingObserver {
                                       : null,
                                 )
                               : _ControlBar(
-                                  hasPlacedModel: _modelNode != null,
+                                  hasPlacedModel: hasPlacedModel,
                                   factsVisible: _factsVisible,
                                   isGenerating: _isGenerating,
                                   progress: _progressFraction,
+                                  handStatus: _handStatus,
+                                  handControlWanted: _handControlWanted,
                                   onNewModel: () =>
                                       setState(() => _panelOpen = true),
                                   onMove: _resetPlacedModel,
+                                  onToggleHand: _toggleHandControl,
                                   onToggleFacts: () {
                                     setState(
                                       () => _factsVisible = !_factsVisible,
@@ -968,10 +1156,34 @@ class _ARMeshyPageState extends State<ARMeshyPage> with WidgetsBindingObserver {
                                 ),
                         ),
                       ),
+                      // Saved model library, bottom right. Always shown
+                      // (except while typing), even when empty or offline.
+                      if (showLibrary)
+                        Positioned(
+                          right: 0,
+                          bottom: 0,
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(
+                              maxWidth: libraryMaxWidth,
+                            ),
+                            child: ModelLibraryPanel(
+                              models: _savedModels,
+                              loading: _libraryLoading,
+                              error: _meshyClient == null
+                                  ? 'The Voxel server address is not set.'
+                                  : _libraryError,
+                              activeUrl: _modelUrl,
+                              onSelect: _useSavedModel,
+                              onRefresh: _meshyClient == null
+                                  ? null
+                                  : () => unawaited(_loadSavedModels()),
+                            ),
+                          ),
+                        ),
                       // watsonx facts, right side under the Back button.
                       if (_factsVisible && GenerationSession.modelPrompt != null)
                         Positioned(
-                          top: 60,
+                          top: factsTop,
                           right: 0,
                           width: factsWidth,
                           child: ConstrainedBox(
@@ -1007,8 +1219,11 @@ class _ControlBar extends StatelessWidget {
     required this.factsVisible,
     required this.isGenerating,
     required this.progress,
+    required this.handStatus,
+    required this.handControlWanted,
     required this.onNewModel,
     required this.onMove,
+    required this.onToggleHand,
     required this.onToggleFacts,
   });
 
@@ -1016,51 +1231,73 @@ class _ControlBar extends StatelessWidget {
   final bool factsVisible;
   final bool isGenerating;
   final double? progress;
+  final HandTrackingStatus handStatus;
+  final bool handControlWanted;
   final VoidCallback onNewModel;
   final VoidCallback onMove;
+  final VoidCallback onToggleHand;
   final VoidCallback onToggleFacts;
 
   @override
   Widget build(BuildContext context) {
+    final handLabel = switch (handStatus) {
+      HandTrackingStatus.on => 'HAND ON',
+      HandTrackingStatus.starting => 'HAND...',
+      HandTrackingStatus.unavailable => 'NO HAND',
+      HandTrackingStatus.off => handControlWanted ? 'HAND' : 'HAND OFF',
+    };
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (isGenerating)
           Padding(
-            padding: const EdgeInsets.only(bottom: 6),
+            padding: const EdgeInsets.only(bottom: 4),
             child: SizedBox(
-              width: 220,
+              width: 180,
               child: LinearProgressIndicator(
                 value: progress,
+                minHeight: 3,
                 color: kVoxelPrimary,
                 backgroundColor: Colors.white12,
               ),
             ),
           ),
         Wrap(
-          spacing: 8,
-          runSpacing: 8,
+          spacing: 6,
+          runSpacing: 6,
           children: [
             FilledButton.icon(
               style: voxelButtonStyle(compact: true),
               onPressed: onNewModel,
-              icon: const Icon(Icons.auto_awesome_rounded, size: 16),
-              label: const Text('NEW MODEL'),
+              icon: const Icon(Icons.auto_awesome_rounded, size: 14),
+              label: const Text('NEW'),
             ),
             if (hasPlacedModel)
               FilledButton.icon(
                 style: voxelButtonStyle(compact: true),
                 onPressed: onMove,
-                icon: const Icon(Icons.open_with_rounded, size: 16),
+                icon: const Icon(Icons.open_with_rounded, size: 14),
                 label: const Text('RE-PLACE'),
+              ),
+            if (hasPlacedModel)
+              FilledButton.icon(
+                style: voxelButtonStyle(compact: true),
+                onPressed: onToggleHand,
+                icon: Icon(
+                  handControlWanted
+                      ? Icons.back_hand_rounded
+                      : Icons.do_not_touch_rounded,
+                  size: 14,
+                ),
+                label: Text(handLabel),
               ),
             FilledButton.icon(
               style: voxelButtonStyle(compact: true),
               onPressed: onToggleFacts,
               icon: Icon(
                 factsVisible ? Icons.visibility_off_rounded : Icons.school_rounded,
-                size: 16,
+                size: 14,
               ),
               label: Text(factsVisible ? 'HIDE FACTS' : 'LEARN'),
             ),
@@ -1080,8 +1317,6 @@ class MeshyPromptPanel extends StatelessWidget {
     required this.onGenerate,
     this.progress,
     this.errorText,
-    this.savedModels = const <SavedModel>[],
-    this.onUseSaved,
     this.onSuggestion,
     this.onCollapse,
   });
@@ -1092,53 +1327,60 @@ class MeshyPromptPanel extends StatelessWidget {
   final double? progress;
   final String? errorText;
   final VoidCallback? onGenerate;
-  final List<SavedModel> savedModels;
-  final ValueChanged<SavedModel>? onUseSaved;
   final ValueChanged<String>? onSuggestion;
   final VoidCallback? onCollapse;
 
   @override
   Widget build(BuildContext context) {
     return DecoratedBox(
-      decoration: voxelPanelDecoration(),
+      decoration: voxelPanelDecoration(radius: 12),
       child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+        padding: const EdgeInsets.fromLTRB(10, 6, 10, 10),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                const Icon(
-                  Icons.auto_awesome_rounded,
-                  color: kVoxelPrimary,
-                  size: 18,
-                ),
-                const SizedBox(width: 8),
-                const Expanded(
-                  child: Text(
-                    'CREATE A 3D MODEL',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 1.1,
+            SizedBox(
+              height: 26,
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.auto_awesome_rounded,
+                    color: kVoxelPrimary,
+                    size: 14,
+                  ),
+                  const SizedBox(width: 6),
+                  const Expanded(
+                    child: Text(
+                      'CREATE A 3D MODEL',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 1.0,
+                      ),
                     ),
                   ),
-                ),
-                if (onCollapse != null)
-                  IconButton(
-                    visualDensity: VisualDensity.compact,
-                    tooltip: 'Hide',
-                    onPressed: onCollapse,
-                    icon: const Icon(
-                      Icons.expand_more_rounded,
-                      color: Colors.white54,
+                  if (onCollapse != null)
+                    IconButton(
+                      visualDensity: VisualDensity.compact,
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(
+                        minWidth: 28,
+                        minHeight: 26,
+                      ),
+                      iconSize: 18,
+                      tooltip: 'Hide',
+                      onPressed: onCollapse,
+                      icon: const Icon(
+                        Icons.expand_more_rounded,
+                        color: Colors.white54,
+                      ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 4),
             TextField(
               controller: promptController,
               enabled: !isGenerating,
@@ -1146,13 +1388,17 @@ class MeshyPromptPanel extends StatelessWidget {
               maxLines: 2,
               textInputAction: TextInputAction.done,
               onSubmitted: (_) => onGenerate?.call(),
-              style: const TextStyle(color: Colors.white, fontSize: 14),
+              style: const TextStyle(color: Colors.white, fontSize: 12.5),
               decoration: InputDecoration(
                 isDense: true,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 8,
+                ),
                 hintText: 'Describe an object, e.g. a carved jade fox',
                 hintStyle: TextStyle(
                   color: Colors.white.withValues(alpha: 0.4),
-                  fontSize: 13,
+                  fontSize: 12,
                 ),
                 filled: true,
                 fillColor: Colors.black.withValues(alpha: 0.3),
@@ -1168,10 +1414,10 @@ class MeshyPromptPanel extends StatelessWidget {
               ),
             ),
             if (!isGenerating && onSuggestion != null) ...[
-              const SizedBox(height: 8),
+              const SizedBox(height: 6),
               Wrap(
-                spacing: 6,
-                runSpacing: 6,
+                spacing: 4,
+                runSpacing: 4,
                 children: [
                   for (final suggestion in kSuggestedPrompts)
                     _ChipButton(
@@ -1182,68 +1428,44 @@ class MeshyPromptPanel extends StatelessWidget {
               ),
             ],
             if (isGenerating) ...[
-              const SizedBox(height: 10),
+              const SizedBox(height: 6),
               Text(
                 stageLabel,
-                style: const TextStyle(color: kVoxelLight, fontSize: 12),
+                style: const TextStyle(color: kVoxelLight, fontSize: 11),
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 4),
               LinearProgressIndicator(
                 value: progress,
+                minHeight: 3,
                 color: kVoxelPrimary,
                 backgroundColor: Colors.white12,
               ),
-              const SizedBox(height: 4),
+              const SizedBox(height: 3),
               Text(
                 'Takes a few minutes. You can switch screens; it keeps going.',
                 style: TextStyle(
                   color: Colors.white.withValues(alpha: 0.5),
-                  fontSize: 11,
+                  fontSize: 10,
                 ),
               ),
             ],
             if (errorText != null) ...[
-              const SizedBox(height: 8),
+              const SizedBox(height: 6),
               Text(
                 errorText!,
-                style: const TextStyle(color: Color(0xFFFF8A80), fontSize: 12),
+                style: const TextStyle(color: Color(0xFFFF8A80), fontSize: 11),
               ),
             ],
-            const SizedBox(height: 10),
+            const SizedBox(height: 8),
             SizedBox(
               width: double.infinity,
               child: FilledButton.icon(
-                style: voxelButtonStyle(),
+                style: voxelButtonStyle(compact: true),
                 onPressed: onGenerate,
-                icon: const Icon(Icons.auto_awesome_rounded),
+                icon: const Icon(Icons.auto_awesome_rounded, size: 14),
                 label: Text(isGenerating ? 'GENERATING...' : 'GENERATE'),
               ),
             ),
-            if (savedModels.isNotEmpty && onUseSaved != null) ...[
-              const SizedBox(height: 12),
-              Text(
-                'SAVED MODELS',
-                style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.6),
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 1.1,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  for (final model in savedModels.take(8))
-                    _ChipButton(
-                      label: model.prompt,
-                      icon: Icons.view_in_ar_rounded,
-                      onTap: () => onUseSaved!(model),
-                    ),
-                ],
-              ),
-            ],
           ],
         ),
       ),
@@ -1251,12 +1473,175 @@ class MeshyPromptPanel extends StatelessWidget {
   }
 }
 
+/// The saved model library. Always visible on the generator screen, with
+/// loading, empty and offline states so it never silently disappears.
+class ModelLibraryPanel extends StatelessWidget {
+  const ModelLibraryPanel({
+    super.key,
+    required this.models,
+    this.loading = false,
+    this.error,
+    this.activeUrl,
+    this.onSelect,
+    this.onRefresh,
+  });
+
+  final List<SavedModel> models;
+  final bool loading;
+
+  /// Why the library could not be fetched (for example the server is off).
+  final String? error;
+
+  /// GLB URL of the model on screen, highlighted in the list.
+  final String? activeUrl;
+  final ValueChanged<SavedModel>? onSelect;
+  final VoidCallback? onRefresh;
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: voxelPanelDecoration(radius: 12),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(10, 4, 4, 8),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              height: 26,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.inventory_2_rounded,
+                    color: kVoxelPrimary,
+                    size: 14,
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    models.isEmpty
+                        ? 'MODEL LIBRARY'
+                        : 'MODEL LIBRARY (${models.length})',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 1.0,
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  if (loading)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 8),
+                      child: SizedBox(
+                        width: 12,
+                        height: 12,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 1.5,
+                          color: kVoxelPrimary,
+                        ),
+                      ),
+                    )
+                  else if (onRefresh != null)
+                    IconButton(
+                      visualDensity: VisualDensity.compact,
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(
+                        minWidth: 28,
+                        minHeight: 26,
+                      ),
+                      iconSize: 16,
+                      tooltip: 'Refresh library',
+                      onPressed: onRefresh,
+                      icon: const Icon(
+                        Icons.refresh_rounded,
+                        color: Colors.white70,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            SizedBox(height: 30, child: _body()),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _body() {
+    if (models.isNotEmpty) {
+      return ListView.separated(
+        scrollDirection: Axis.horizontal,
+        shrinkWrap: true,
+        padding: const EdgeInsets.only(right: 6),
+        itemCount: models.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 4),
+        itemBuilder: (context, index) {
+          final model = models[index];
+          return Center(
+            child: _ChipButton(
+              label: model.prompt,
+              icon: Icons.view_in_ar_rounded,
+              selected: model.glbUrl == activeUrl,
+              onTap: onSelect == null ? null : () => onSelect!(model),
+            ),
+          );
+        },
+      );
+    }
+    final String message;
+    final IconData icon;
+    if (error != null) {
+      message = "Can't reach the Voxel server. Tap refresh to try again.";
+      icon = Icons.cloud_off_rounded;
+    } else if (loading) {
+      message = 'Loading saved models...';
+      icon = Icons.hourglass_empty_rounded;
+    } else {
+      message = 'No saved models yet. Generated models appear here.';
+      icon = Icons.inbox_rounded;
+    }
+    return Padding(
+      padding: const EdgeInsets.only(right: 6),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 13, color: Colors.white54),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Tooltip(
+              message: error ?? message,
+              child: Text(
+                message,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: error != null
+                      ? const Color(0xFFFF8A80)
+                      : Colors.white.withValues(alpha: 0.65),
+                  fontSize: 10.5,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _ChipButton extends StatelessWidget {
-  const _ChipButton({required this.label, required this.onTap, this.icon});
+  const _ChipButton({
+    required this.label,
+    required this.onTap,
+    this.icon,
+    this.selected = false,
+  });
 
   final String label;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
   final IconData? icon;
+  final bool selected;
 
   @override
   Widget build(BuildContext context) {
@@ -1264,25 +1649,27 @@ class _ChipButton extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(999),
       child: Ink(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
         decoration: BoxDecoration(
-          color: kVoxelPrimary.withValues(alpha: 0.08),
-          border: Border.all(color: kVoxelPrimary.withValues(alpha: 0.35)),
+          color: kVoxelPrimary.withValues(alpha: selected ? 0.28 : 0.08),
+          border: Border.all(
+            color: kVoxelPrimary.withValues(alpha: selected ? 0.9 : 0.35),
+          ),
           borderRadius: BorderRadius.circular(999),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             if (icon != null) ...[
-              Icon(icon, size: 13, color: kVoxelLight),
+              Icon(icon, size: 12, color: kVoxelLight),
               const SizedBox(width: 4),
             ],
             ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 200),
+              constraints: const BoxConstraints(maxWidth: 160),
               child: Text(
                 label,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Colors.white, fontSize: 12),
+                style: const TextStyle(color: Colors.white, fontSize: 11),
               ),
             ),
           ],

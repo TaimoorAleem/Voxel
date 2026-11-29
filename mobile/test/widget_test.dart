@@ -40,28 +40,73 @@ void main() {
     expect(button.onPressed, isNull);
   });
 
-  testWidgets('prompt panel lists saved models', (WidgetTester tester) async {
-    final controller = TextEditingController();
-    addTearDown(controller.dispose);
+  testWidgets('library lists saved models and picks one', (
+    WidgetTester tester,
+  ) async {
     SavedModel? picked;
 
     await tester.pumpWidget(
       _host(
-        MeshyPromptPanel(
-          promptController: controller,
-          stageLabel: 'Describe any object',
-          isGenerating: false,
-          onGenerate: null,
-          savedModels: const <SavedModel>[
+        ModelLibraryPanel(
+          models: const <SavedModel>[
             SavedModel(id: '1', prompt: 'a jade fox', glbUrl: 'http://x/1.glb'),
           ],
-          onUseSaved: (model) => picked = model,
+          onSelect: (model) => picked = model,
+          onRefresh: () {},
         ),
       ),
     );
 
+    expect(find.text('MODEL LIBRARY (1)'), findsOneWidget);
     await tester.tap(find.text('a jade fox'));
     expect(picked?.id, '1');
+  });
+
+  testWidgets('library stays visible with an empty state', (
+    WidgetTester tester,
+  ) async {
+    var refreshed = 0;
+    await tester.pumpWidget(
+      _host(
+        ModelLibraryPanel(
+          models: const <SavedModel>[],
+          onRefresh: () => refreshed++,
+        ),
+      ),
+    );
+
+    expect(find.text('MODEL LIBRARY'), findsOneWidget);
+    expect(
+      find.text('No saved models yet. Generated models appear here.'),
+      findsOneWidget,
+    );
+    await tester.tap(find.byTooltip('Refresh library'));
+    expect(refreshed, 1);
+  });
+
+  testWidgets('library shows loading and offline states', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      _host(const ModelLibraryPanel(models: <SavedModel>[], loading: true)),
+    );
+    expect(find.text('Loading saved models...'), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+
+    await tester.pumpWidget(
+      _host(
+        ModelLibraryPanel(
+          models: const <SavedModel>[],
+          error: 'Cannot reach the Voxel server at http://localhost:8080.',
+          onRefresh: () {},
+        ),
+      ),
+    );
+    expect(
+      find.text("Can't reach the Voxel server. Tap refresh to try again."),
+      findsOneWidget,
+    );
+    expect(find.byTooltip('Refresh library'), findsOneWidget);
   });
 
   testWidgets('facts panel shows watsonx badge and facts', (
