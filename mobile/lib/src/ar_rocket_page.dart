@@ -984,12 +984,12 @@ class _ARRocketPageState extends State<ARRocketPage>
             ),
           SafeArea(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+              padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
               child: _showPlacementUi
                   ? Align(
                       alignment: Alignment.topLeft,
                       child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 440),
+                        constraints: const BoxConstraints(maxWidth: 300),
                         child: SingleChildScrollView(
                           child: ARStatusOverlay(
                             state: _state,
@@ -1012,51 +1012,51 @@ class _ARRocketPageState extends State<ARRocketPage>
                         Positioned(
                           top: 0,
                           left: 0,
-                          child: VoxelStatusPill(
-                            icon: Icons.rocket_launch_rounded,
-                            title: switch (_launchPhase) {
-                              LaunchPhase.ready => 'On the pad',
-                              LaunchPhase.countdown => 'Countdown',
-                              LaunchPhase.lifting => 'Liftoff',
-                              LaunchPhase.gone => 'Mission away',
-                            },
-                            message: _message,
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 280),
+                            child: VoxelStatusPill(
+                              icon: Icons.rocket_launch_rounded,
+                              title: switch (_launchPhase) {
+                                LaunchPhase.ready => 'On the pad',
+                                LaunchPhase.countdown => 'Countdown',
+                                LaunchPhase.lifting => 'Liftoff',
+                                LaunchPhase.gone => 'Mission away',
+                              },
+                              message: _message,
+                            ),
                           ),
                         ),
                         Positioned(
                           left: 0,
                           bottom: 0,
-                          child: Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
                             children: [
-                              FilledButton.icon(
-                                style: voxelButtonStyle(),
+                              _CompactActionButton(
                                 onPressed: switch (_launchPhase) {
                                   LaunchPhase.ready => _startLaunchSequence,
                                   LaunchPhase.countdown => null,
                                   LaunchPhase.lifting ||
                                   LaunchPhase.gone => () => unawaited(_relaunch()),
                                 },
-                                icon: const Icon(Icons.rocket_launch_rounded),
-                                label: Text(
-                                  _launchPhase == LaunchPhase.ready ||
-                                          _launchPhase == LaunchPhase.countdown
-                                      ? 'LAUNCH'
-                                      : 'RELAUNCH',
-                                ),
+                                icon: Icons.rocket_launch_rounded,
+                                label:
+                                    _launchPhase == LaunchPhase.ready ||
+                                        _launchPhase == LaunchPhase.countdown
+                                    ? 'LAUNCH'
+                                    : 'RELAUNCH',
                               ),
-                              FilledButton.icon(
-                                style: voxelButtonStyle(),
+                              const SizedBox(width: 6),
+                              _CompactActionButton(
                                 onPressed: _showPartsSheet,
-                                icon: const Icon(Icons.list_alt_rounded),
-                                label: const Text('ROCKET PARTS'),
+                                icon: Icons.list_alt_rounded,
+                                label: 'PARTS',
                               ),
-                              FilledButton.icon(
-                                style: voxelButtonStyle(),
+                              const SizedBox(width: 6),
+                              _CompactActionButton(
                                 onPressed: _resetRocket,
-                                icon: const Icon(Icons.refresh_rounded),
-                                label: const Text('MOVE ROCKET'),
+                                icon: Icons.open_with_rounded,
+                                label: 'MOVE',
                               ),
                             ],
                           ),
@@ -1088,9 +1088,9 @@ class RocketPartsSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return DraggableScrollableSheet(
-      initialChildSize: 0.55,
+      initialChildSize: 0.6,
       minChildSize: 0.35,
-      maxChildSize: 0.92,
+      maxChildSize: 0.9,
       builder: (_, scrollController) {
         return DecoratedBox(
           decoration: BoxDecoration(
@@ -1106,15 +1106,13 @@ class RocketPartsSheet extends StatelessWidget {
             children: [
               // Header row
               Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 20,
-                  vertical: 16,
-                ),
+                padding: const EdgeInsets.fromLTRB(14, 6, 4, 6),
                 child: Row(
                   children: [
                     Icon(
                       Icons.rocket_launch_rounded,
                       color: _primaryColor,
+                      size: 18,
                       shadows: [
                         BoxShadow(
                           color: _primaryColor.withValues(alpha: 0.5),
@@ -1122,21 +1120,24 @@ class RocketPartsSheet extends StatelessWidget {
                         ),
                       ],
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
+                    const SizedBox(width: 8),
+                    const Expanded(
                       child: Text(
-                        'ROCKET SUB-SYSTEMS',
-                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                        'ROCKET SUBSYSTEMS',
+                        style: TextStyle(
                           color: Colors.white,
+                          fontSize: 13,
                           fontWeight: FontWeight.w700,
                           letterSpacing: 1.2,
                         ),
                       ),
                     ),
                     IconButton(
+                      visualDensity: VisualDensity.compact,
                       icon: const Icon(
                         Icons.close_rounded,
                         color: Colors.white54,
+                        size: 18,
                       ),
                       onPressed: () => Navigator.of(context).pop(),
                     ),
@@ -1149,11 +1150,11 @@ class RocketPartsSheet extends StatelessWidget {
                 child: ListView.separated(
                   controller: scrollController,
                   padding: const EdgeInsets.symmetric(
-                    vertical: 12,
-                    horizontal: 16,
+                    vertical: 8,
+                    horizontal: 10,
                   ),
                   itemCount: parts.length,
-                  separatorBuilder: (_, s) => const SizedBox(height: 8),
+                  separatorBuilder: (_, s) => const SizedBox(height: 4),
                   itemBuilder: (_, index) {
                     final part = parts[index];
                     return _PartListTile(
@@ -1196,11 +1197,11 @@ class _PartListTile extends StatelessWidget {
           ),
         ),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
           child: Row(
             children: [
-              Text(part.emoji, style: const TextStyle(fontSize: 28)),
-              const SizedBox(width: 16),
+              Text(part.emoji, style: const TextStyle(fontSize: 18)),
+              const SizedBox(width: 10),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -1210,22 +1211,28 @@ class _PartListTile extends StatelessWidget {
                       style: const TextStyle(
                         color: Colors.white,
                         fontWeight: FontWeight.w600,
-                        fontSize: 15,
-                        letterSpacing: 1.1,
+                        fontSize: 12,
+                        letterSpacing: 1.0,
                       ),
                     ),
-                    const SizedBox(height: 2),
+                    const SizedBox(height: 1),
                     Text(
                       part.shortDescription,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: _lightColor.withValues(alpha: 0.8),
-                        fontSize: 13,
+                        fontSize: 11,
                       ),
                     ),
                   ],
                 ),
               ),
-              Icon(Icons.chevron_right_rounded, color: _primaryColor),
+              const Icon(
+                Icons.chevron_right_rounded,
+                color: _primaryColor,
+                size: 18,
+              ),
             ],
           ),
         ),
@@ -1287,9 +1294,9 @@ class _PartDetailSheetState extends State<PartDetailSheet> {
     final bottomPadding = MediaQuery.of(context).padding.bottom;
 
     return DraggableScrollableSheet(
-      initialChildSize: 0.75,
+      initialChildSize: 0.8,
       minChildSize: 0.4,
-      maxChildSize: 0.95,
+      maxChildSize: 0.92,
       builder: (_, scrollController) {
         return DecoratedBox(
           decoration: BoxDecoration(
@@ -1303,12 +1310,12 @@ class _PartDetailSheetState extends State<PartDetailSheet> {
           ),
           child: ListView(
             controller: scrollController,
-            padding: EdgeInsets.fromLTRB(20, 12, 20, 16 + bottomPadding),
+            padding: EdgeInsets.fromLTRB(14, 6, 6, 12 + bottomPadding),
             children: [
               Row(
                 children: [
-                  Text(part.emoji, style: const TextStyle(fontSize: 30)),
-                  const SizedBox(width: 14),
+                  Text(part.emoji, style: const TextStyle(fontSize: 20)),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1318,41 +1325,46 @@ class _PartDetailSheetState extends State<PartDetailSheet> {
                           style: const TextStyle(
                             color: Colors.white,
                             fontWeight: FontWeight.w700,
-                            fontSize: 18,
-                            letterSpacing: 1.2,
+                            fontSize: 13.5,
+                            letterSpacing: 1.1,
                           ),
                         ),
-                        const SizedBox(height: 2),
+                        const SizedBox(height: 1),
                         Text(
                           part.shortDescription,
                           style: const TextStyle(
                             color: _primaryColor,
                             fontWeight: FontWeight.w500,
-                            fontSize: 13,
+                            fontSize: 11,
                           ),
                         ),
                       ],
                     ),
                   ),
                   IconButton(
+                    visualDensity: VisualDensity.compact,
                     icon: const Icon(
                       Icons.close_rounded,
                       color: Colors.white54,
+                      size: 18,
                     ),
                     onPressed: () => Navigator.of(context).pop(),
                   ),
                 ],
               ),
-              const Divider(color: _primaryColor, height: 20, thickness: 1),
-              Text(
-                part.details,
-                style: TextStyle(
-                  color: _lightColor.withValues(alpha: 0.9),
-                  fontSize: 15,
-                  height: 1.6,
+              const Divider(color: _primaryColor, height: 12, thickness: 1),
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: Text(
+                  part.details,
+                  style: TextStyle(
+                    color: _lightColor.withValues(alpha: 0.9),
+                    fontSize: 12.5,
+                    height: 1.45,
+                  ),
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 10),
               if (_facts == null && widget.client != null)
                 Align(
                   alignment: Alignment.centerLeft,
@@ -1360,6 +1372,17 @@ class _PartDetailSheetState extends State<PartDetailSheet> {
                     style: FilledButton.styleFrom(
                       backgroundColor: kIbmBlue,
                       foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
+                      minimumSize: const Size(0, 34),
+                      iconSize: 16,
+                      textStyle: const TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.8,
+                      ),
                       shape: const BeveledRectangleBorder(
                         borderRadius: BorderRadius.only(
                           topLeft: Radius.circular(10),
@@ -1370,8 +1393,8 @@ class _PartDetailSheetState extends State<PartDetailSheet> {
                     onPressed: _loading ? null : _askWatsonx,
                     icon: _loading
                         ? const SizedBox(
-                            width: 16,
-                            height: 16,
+                            width: 14,
+                            height: 14,
                             child: CircularProgressIndicator(
                               strokeWidth: 2,
                               color: Colors.white,
@@ -1393,7 +1416,7 @@ class _PartDetailSheetState extends State<PartDetailSheet> {
               if (_facts != null)
                 // FactsPanel uses Flexible, so it needs a bounded height.
                 ConstrainedBox(
-                  constraints: const BoxConstraints(maxHeight: 520),
+                  constraints: const BoxConstraints(maxHeight: 360),
                   child: FactsPanel(
                     topic: _facts!.topic,
                     facts: _facts!.facts,
@@ -1438,7 +1461,6 @@ class ARStatusOverlay extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final icon = switch (state) {
       ARPlacementState.permissionRequired ||
       ARPlacementState.permissionBlocked => Icons.videocam_rounded,
@@ -1454,12 +1476,12 @@ class ARStatusOverlay extends StatelessWidget {
         color: _backgroundColor.withValues(alpha: 0.8),
         border: Border.all(color: _primaryColor.withValues(alpha: 0.5)),
         borderRadius: const BorderRadius.only(
-          topLeft: Radius.circular(24),
-          bottomRight: Radius.circular(24),
+          topLeft: Radius.circular(14),
+          bottomRight: Radius.circular(14),
         ),
       ),
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1469,6 +1491,7 @@ class ARStatusOverlay extends StatelessWidget {
                 Icon(
                   icon,
                   color: _primaryColor,
+                  size: 18,
                   shadows: [
                     BoxShadow(
                       color: _primaryColor.withValues(alpha: 0.5),
@@ -1476,36 +1499,31 @@ class ARStatusOverlay extends StatelessWidget {
                     ),
                   ],
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: 8),
                 Expanded(
                   child: Text(
                     _titleForState(state).toUpperCase(),
-                    style: theme.textTheme.titleMedium?.copyWith(
+                    style: const TextStyle(
                       color: Colors.white,
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: 1.2,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 1.1,
                     ),
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 4),
             Text(
               message,
-              style: theme.textTheme.bodyMedium?.copyWith(color: _lightColor),
+              style: const TextStyle(color: _lightColor, fontSize: 12),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 6),
             Wrap(
-              spacing: 8,
-              runSpacing: 8,
+              spacing: 6,
+              runSpacing: 6,
               children: [
                 _OverlayChip(label: _planeChipLabel, icon: _planeChipIcon),
-                _OverlayChip(
-                  label: showReset ? 'Rocket placed' : 'Single rocket mode',
-                  icon: showReset
-                      ? Icons.rocket_launch_rounded
-                      : Icons.radio_button_checked_rounded,
-                ),
                 _OverlayChip(
                   label: planeCount == 0
                       ? 'No planes yet'
@@ -1524,7 +1542,7 @@ class ARStatusOverlay extends StatelessWidget {
               ],
             ),
             if (primaryActionLabel != null) ...[
-              const SizedBox(height: 16),
+              const SizedBox(height: 8),
               FilledButton.icon(
                 style: _buttonStyle,
                 onPressed: onPrimaryAction,
@@ -1537,7 +1555,7 @@ class ARStatusOverlay extends StatelessWidget {
               ),
             ],
             if (showReset) ...[
-              const SizedBox(height: 16),
+              const SizedBox(height: 8),
               FilledButton.icon(
                 style: _buttonStyle,
                 onPressed: onReset,
@@ -1626,7 +1644,14 @@ class ARStatusOverlay extends StatelessWidget {
   ButtonStyle get _buttonStyle => FilledButton.styleFrom(
     backgroundColor: _primaryColor,
     foregroundColor: Colors.black,
-    textStyle: const TextStyle(fontWeight: FontWeight.w600, letterSpacing: 1.1),
+    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+    minimumSize: const Size(0, 34),
+    iconSize: 16,
+    textStyle: const TextStyle(
+      fontSize: 11.5,
+      fontWeight: FontWeight.w700,
+      letterSpacing: 1.0,
+    ),
     shape: const BeveledRectangleBorder(
       borderRadius: BorderRadius.only(
         topLeft: Radius.circular(12),
@@ -1651,22 +1676,60 @@ class _OverlayChip extends StatelessWidget {
         borderRadius: BorderRadius.circular(999),
       ),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 16, color: _lightColor),
-            const SizedBox(width: 8),
+            Icon(icon, size: 12, color: _lightColor),
+            const SizedBox(width: 5),
             Text(
               label,
-              style: Theme.of(context).textTheme.labelLarge?.copyWith(
+              style: const TextStyle(
                 color: Colors.white,
-                letterSpacing: 1.1,
+                fontSize: 10.5,
+                fontWeight: FontWeight.w500,
+                letterSpacing: 0.6,
               ),
             ),
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Small cyan action button used over the camera feed.
+class _CompactActionButton extends StatelessWidget {
+  const _CompactActionButton({
+    required this.onPressed,
+    required this.icon,
+    required this.label,
+  });
+
+  final VoidCallback? onPressed;
+  final IconData icon;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return FilledButton.icon(
+      style: voxelButtonStyle(compact: true).copyWith(
+        padding: const WidgetStatePropertyAll(
+          EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        ),
+        minimumSize: const WidgetStatePropertyAll(Size(0, 34)),
+        iconSize: const WidgetStatePropertyAll(16),
+        textStyle: const WidgetStatePropertyAll(
+          TextStyle(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 0.8,
+          ),
+        ),
+      ),
+      onPressed: onPressed,
+      icon: Icon(icon),
+      label: Text(label),
     );
   }
 }
