@@ -31,11 +31,39 @@ const _lightColor = Color(0xFF80ffde);
 // ---------------------------------------------------------------------------
 const _rocketModelAssetPath = 'assets/models/saturn_v_-_nasa/scene.gltf';
 const _cloudModelAssetPath = 'assets/models/cloud.gltf';
-const _flameSpriteModelAssetPath = 'assets/models/flame_sprite.gltf';
+const _flameOuterModelAssetPath = 'assets/models/flame_cone.gltf';
+const _flameInnerModelAssetPath = 'assets/models/flame_inner.gltf';
+const _smokeModelAssetPath = 'assets/models/smoke_plume.gltf';
+
 /// The plugin's iOS side shrinks GLTF children by 0.01; Android does not.
 const _iosPluginModelScaleCompensation = 100.0;
 double get _platformScale =>
     Platform.isIOS ? _iosPluginModelScaleCompensation : 1.0;
+
+// How the vendored ar_flutter_plugin_2 0.0.3 sizes models on Android:
+//  * At spawn it ignores the node's matrix except matrix[0], which it passes
+//    to SceneView as `scaleToUnits`: the model's largest dimension is fitted
+//    to that many metres. Position and rotation are dropped.
+//  * Every later `transformationChanged` applies the matrix's raw scale (and
+//    position) to the node, i.e. in the model's own glTF units.
+// So every node below is spawned, then immediately given its real transform,
+// and all scales sent afterwards are raw multipliers of the glTF units.
+
+/// Saturn V scene.gltf height in its own units (metres). Its world space
+/// bounds, after the Sketchfab node matrices, run from y = 0.069 (F-1 nozzle
+/// exits) to y = 110.765 (escape tower tip): the real 110.6 m rocket.
+const kSaturnModelHeight = 110.765;
+
+/// Height of the placed rocket in the real world: about a person.
+const kRocketHeightMeters = 1.8;
+
+/// Raw scale applied to the Saturn V model (about 0.01625).
+const kRocketModelScale = kRocketHeightMeters / kSaturnModelHeight;
+
+/// Outer F-1 engines sit at (+/-3.39, +/-3.39) model units from the centre
+/// engine; the nozzle exit plane is at y = 0.069.
+const _kEngineOffsetModel = 3.39;
+const _kNozzleExitModelY = 0.069;
 
 // ---------------------------------------------------------------------------
 // Placement state machine
@@ -61,17 +89,59 @@ enum ARPlacementState {
 
 enum LaunchPhase { ready, countdown, lifting, gone }
 
-const _kCloudLayerHeight = 1.4;
 const _kIdleBeforeCountdownSeconds = 1.0;
-const _kAscentInitialSpeedMps = 0.9;
-const _kAscentCruiseSpeedMps = 2.6;
-const _kAscentRampSeconds = 3.5;
-const _kPlumeHiddenY = -10.0;
-const _kEngineBaseY = -0.24;
-const _kEngineClusterRadius = 0.11;
+
+/// Cloud layer: a translucent 3 m glTF quad, shown above the rocket's nose
+/// once the climb starts so the rocket visibly punches through it.
+const _kCloudLayerHeight = 3.4;
+const _kCloudModelScale = 1.5; // 4.5 m across
+const _kCloudShowOffset = 0.5;
+
+/// Exhaust plumes use the 0.7 x 1 x 0.7 flame cones (apex up). The apex
+/// sits inside the engine bell so the visible plume starts nozzle wide and
+/// widens below the rocket.
+const _kFlameOuterLength = 0.9;
+const _kFlameOuterWidthScale = 0.2; // 0.14 m wide at the bottom
+const _kFlameOuterApexAboveNozzle = 0.3;
+const _kFlameInnerLength = 0.6;
+const _kFlameInnerWidthScale = 0.11;
+const _kFlameInnerApexAboveNozzle = 0.25;
+
+/// Ground smoke: a flattened smoke cone that billows out around the pad.
+const _kSmokeGrowSeconds = 3.0;
+const _kSmokeMaxWidthScale = 2.6; // 1.8 m across
+const _kSmokeMaxHeight = 0.45;
+
+/// Scale used to park effect nodes until they are needed. On Android this is
+/// also what the plugin's spawn time `scaleToUnits` sees, so they spawn
+/// invisible.
+const _kHiddenScale = 0.001;
 
 /// Rocket is out of view above this height (metres); the launch ends there.
-const _kGoneHeight = 8.0;
+const _kGoneHeight = 30.0;
+
+const _kAscentInitialSpeedMps = 0.3;
+const _kAscentAccelerationMps2 = 1.4;
+const _kAscentMaxSpeedMps = 9.0;
+
+/// Height of the rocket above the pad [t] seconds after liftoff. Starts slow,
+/// like the real Saturn V clearing its tower, then keeps accelerating; it
+/// reaches [_kGoneHeight] after roughly six seconds.
+@visibleForTesting
+double saturnAscentHeight(double t) {
+  if (t <= 0) return 0;
+  const v0 = _kAscentInitialSpeedMps;
+  const a = _kAscentAccelerationMps2;
+  const vMax = _kAscentMaxSpeedMps;
+  const tCruise = (vMax - v0) / a;
+  if (t <= tCruise) return v0 * t + 0.5 * a * t * t;
+  const hCruise = v0 * tCruise + 0.5 * a * tCruise * tCruise;
+  return hCruise + vMax * (t - tCruise);
+}
+
+/// True once the rocket has climbed out of view and the launch is over.
+@visibleForTesting
+bool saturnAscentFinished(double t) => saturnAscentHeight(t) >= _kGoneHeight;
 
 /// Liftoff starts this long after the countdown begins even if the audio
 /// never reports completion (the countdown clip is about 2.8 s).
@@ -108,6 +178,7 @@ class _ARRocketPageState extends State<ARRocketPage>
 
   // Launch animation state
   Timer? _launchTimer;
+  final Stopwatch _launchClock = Stopwatch();
   LaunchPhase _launchPhase = LaunchPhase.ready;
   double _countdownStartedAt = 0.0;
   double _launchElapsed = 0.0;
@@ -119,16 +190,23 @@ class _ARRocketPageState extends State<ARRocketPage>
   bool _engineStarted = false;
   ARNode? _cloudNode;
   bool _cloudVisible = false;
-  final List<ARNode> _flameNodes = <ARNode>[];
+  ARNode? _smokeNode;
+  final List<ARNode> _flameOuterNodes = <ARNode>[];
+  final List<ARNode> _flameInnerNodes = <ARNode>[];
   bool _flamesVisible = false;
+  final math.Random _flicker = math.Random();
 
-  final List<Vector3> _engineOffsets = <Vector3>[
-    Vector3(0.0, 0.0, 0.0),
-    Vector3(_kEngineClusterRadius, 0.0, _kEngineClusterRadius),
-    Vector3(-_kEngineClusterRadius, 0.0, _kEngineClusterRadius),
-    Vector3(_kEngineClusterRadius, 0.0, -_kEngineClusterRadius),
-    Vector3(-_kEngineClusterRadius, 0.0, -_kEngineClusterRadius),
-  ];
+  /// Centre and four outer F-1 engines, in metres at the placed scale.
+  static final List<Vector3> _engineOffsets = () {
+    const d = _kEngineOffsetModel * kRocketModelScale;
+    return <Vector3>[
+      Vector3(0.0, 0.0, 0.0),
+      Vector3(d, 0.0, d),
+      Vector3(-d, 0.0, d),
+      Vector3(d, 0.0, -d),
+      Vector3(-d, 0.0, -d),
+    ];
+  }();
 
   final AudioPlayer _countdownPlayer = AudioPlayer();
   final AudioPlayer _enginePlayer = AudioPlayer();
@@ -137,7 +215,23 @@ class _ARRocketPageState extends State<ARRocketPage>
   bool _engineAudioRunning = false;
   static const _engineBaseVolume = 0.88;
 
-  Vector3 get _rocketScale => Vector3.all(0.1 * _platformScale);
+  /// Raw model scale for the rocket (see the notes on plugin sizing above).
+  Vector3 get _rocketScale => Vector3.all(kRocketModelScale * _platformScale);
+
+  /// Builds a node transform with no rotation. Scales are raw multipliers of
+  /// the glTF units; [_platformScale] is applied here.
+  static Matrix4 _nodeTransform(Vector3 position, Vector3 scale) =>
+      Matrix4.compose(position, Quaternion.identity(), scale * _platformScale);
+
+  static Matrix4 get _hiddenTransform =>
+      _nodeTransform(Vector3(0.0, 0.3, 0.0), Vector3.all(_kHiddenScale));
+
+  /// Creates an effect node that spawns invisible (tiny) at the pad.
+  static ARNode _hiddenEffectNode(String uri) => ARNode(
+    type: NodeType.localGLTF2,
+    uri: uri,
+    transformation: _hiddenTransform,
+  );
 
   @override
   void initState() {
@@ -282,7 +376,12 @@ class _ARRocketPageState extends State<ARRocketPage>
         showWorldOrigin: false,
         handleTaps: true,
         handlePans: false,
-        handleRotation: false,
+        // Must stay true: the plugin's Android side drops every Dart node
+        // transform update (ArView.kt handleTransformNode) unless pans or
+        // rotation handling is on, which froze the rocket on the pad at
+        // liftoff. Rotation only adds a two finger twist; pans would let a
+        // drag move the rocket, so they stay off.
+        handleRotation: true,
       );
       objectManager.onInitialize();
 
@@ -373,13 +472,13 @@ class _ARRocketPageState extends State<ARRocketPage>
         return;
       }
 
-      // Scale the rocket to ~20 cm — tune this once your model is in place.
+      // Spawn at the target height: on Android the plugin fits the model's
+      // largest dimension (its height) to matrix[0] metres at spawn.
       final node = ARNode(
         type: NodeType.localGLTF2,
         uri: _rocketModelAssetPath,
-        scale: _rocketScale,
+        scale: Platform.isIOS ? _rocketScale : Vector3.all(kRocketHeightMeters),
         position: Vector3(0.0, 0.0, 0.0),
-        rotation: Vector4(1.0, 0.0, 0.0, 0.0),
       );
 
       final didAddNode = await objectManager.addNode(node, planeAnchor: anchor);
@@ -393,6 +492,9 @@ class _ARRocketPageState extends State<ARRocketPage>
         );
         return;
       }
+      // Then pin the exact raw scale, so the launch updates (which apply raw
+      // scale) keep the same 1.8 m size.
+      _setRocketHeight(node, 0.0);
 
       setState(() {
         _rocketAnchor = anchor;
@@ -404,10 +506,8 @@ class _ARRocketPageState extends State<ARRocketPage>
       });
       _sessionManager?.showPlanes(false);
 
-      // Add cloud layer (parked off-scene until needed).
-      await _addCloudLayer(anchor);
-      // Add multi-engine flame sprites (parked off-scene until liftoff).
-      await _addEngineFlameNodes(anchor);
+      // Exhaust, smoke and cloud nodes, parked invisible until liftoff.
+      await _addEffectNodes(anchor);
     } catch (error) {
       if (!mounted) return;
       _setOverlayState(
@@ -427,6 +527,9 @@ class _ARRocketPageState extends State<ARRocketPage>
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
+      barrierColor: Colors.black26,
+      // Narrow sheet so the camera feed stays visible on both sides.
+      constraints: const BoxConstraints(maxWidth: 460),
       builder: (_) => RocketPartsSheet(
         parts: kRocketParts,
         onPartSelected: (part) {
@@ -444,6 +547,8 @@ class _ARRocketPageState extends State<ARRocketPage>
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
+      barrierColor: Colors.black26,
+      constraints: const BoxConstraints(maxWidth: 520),
       builder: (_) => PartDetailSheet(
         part: part,
         client: MeshyProxyConfiguration.fromEnvironment().client,
@@ -482,7 +587,7 @@ class _ARRocketPageState extends State<ARRocketPage>
   }
 
   Future<void> _resetRocket() async {
-    _launchTimer?.cancel();
+    _stopLaunchTimer();
     final objectManager = _objectManager;
     final anchorManager = _anchorManager;
     final rocketNode = _rocketNode;
@@ -491,16 +596,15 @@ class _ARRocketPageState extends State<ARRocketPage>
 
     try {
       if (rocketNode != null) objectManager?.removeNode(rocketNode);
-      final cn = _cloudNode;
-      if (cn != null) objectManager?.removeNode(cn);
-      for (final flame in _flameNodes) {
-        objectManager?.removeNode(flame);
+      for (final node in _effectNodes) {
+        objectManager?.removeNode(node);
       }
-      _flameNodes.clear();
       if (rocketAnchor != null) anchorManager?.removeAnchor(rocketAnchor);
     } catch (_) {
       // Ignore cleanup errors and return the UI to placement mode anyway.
     }
+    _flameOuterNodes.clear();
+    _flameInnerNodes.clear();
 
     await _countdownPlayer.stop();
     await _enginePlayer.stop();
@@ -513,6 +617,7 @@ class _ARRocketPageState extends State<ARRocketPage>
       _rocketNode = null;
       _rocketAnchor = null;
       _cloudNode = null;
+      _smokeNode = null;
       _showPlacementUi = true;
       _cloudVisible = false;
       _flamesVisible = false;
@@ -536,31 +641,41 @@ class _ARRocketPageState extends State<ARRocketPage>
     _sessionManager?.showPlanes(true);
   }
 
+  List<ARNode> get _effectNodes => <ARNode>[
+    ..._flameOuterNodes,
+    ..._flameInnerNodes,
+    ?_smokeNode,
+    ?_cloudNode,
+  ];
+
   // -------------------------------------------------------------------------
   // Launch animation
   // -------------------------------------------------------------------------
 
+  void _stopLaunchTimer() {
+    _launchTimer?.cancel();
+    _launchTimer = null;
+    _launchClock
+      ..stop()
+      ..reset();
+  }
+
   /// Puts the rocket back on the pad and launches again.
   Future<void> _relaunch() async {
-    _launchTimer?.cancel();
+    _stopLaunchTimer();
     await _countdownPlayer.stop();
     await _enginePlayer.stop();
     _engineAudioRunning = false;
     await _enginePlayer.setVolume(_engineBaseVolume);
-    _rocketNode?.position = Vector3(0.0, 0.0, 0.0);
-    for (var i = 0; i < _flameNodes.length; i++) {
-      final offset = _engineOffsets[i % _engineOffsets.length];
-      _flameNodes[i].position = Vector3(offset.x, _kPlumeHiddenY, offset.z);
-    }
-    _flamesVisible = false;
-    _cloudNode?.position = Vector3(0.0, -10.0, 0.0);
-    _cloudVisible = false;
+    final rocket = _rocketNode;
+    if (rocket != null) _setRocketHeight(rocket, 0.0);
+    _hideEffects();
     if (!mounted) return;
     _startLaunchSequence();
   }
 
   void _startLaunchSequence() {
-    _launchTimer?.cancel();
+    _stopLaunchTimer();
     setState(() {
       _launchPhase = LaunchPhase.countdown;
       _launchElapsed = 0.0;
@@ -573,16 +688,16 @@ class _ARRocketPageState extends State<ARRocketPage>
       _engineAudioRunning = false;
       _message = 'Countdown starting...';
     });
-    const tickMs = 33;
+    _launchClock.start();
     _launchTimer = Timer.periodic(
-      const Duration(milliseconds: tickMs),
-      (_) => _tickLaunch(tickMs / 1000.0),
+      const Duration(milliseconds: 33),
+      (_) => _tickLaunch(),
     );
   }
 
-  void _tickLaunch(double dt) {
+  void _tickLaunch() {
     if (!mounted) return;
-    _launchElapsed += dt;
+    _launchElapsed = _launchClock.elapsedMicroseconds / 1e6;
 
     if (!_countdownPlayed && _launchElapsed >= _kIdleBeforeCountdownSeconds) {
       _countdownPlayed = true;
@@ -604,36 +719,30 @@ class _ARRocketPageState extends State<ARRocketPage>
       return;
     }
 
-    if (_launchPhase == LaunchPhase.lifting) {
-      final liftElapsed = _launchElapsed - _liftoffElapsed;
-      final rampT = (liftElapsed / _kAscentRampSeconds).clamp(0.0, 1.0);
-      final speed =
-          _kAscentInitialSpeedMps +
-          (_kAscentCruiseSpeedMps - _kAscentInitialSpeedMps) * rampT;
-      _launchOffset += speed * dt;
+    if (_launchPhase != LaunchPhase.lifting) return;
 
-      final rn = _rocketNode;
-      if (rn != null) {
-        rn.position = Vector3(0.0, _launchOffset, 0.0);
-      }
-      if (_flamesVisible) {
-        _updateFlameTransforms(_launchOffset);
-      }
+    final liftElapsed = _launchElapsed - _liftoffElapsed;
+    _launchOffset = saturnAscentHeight(liftElapsed);
 
-      if (!_cloudVisible && _launchOffset >= _kCloudLayerHeight * 0.6) {
-        _showCloudLayer();
-      }
+    final rocket = _rocketNode;
+    if (rocket != null) _setRocketHeight(rocket, _launchOffset);
+    if (_flamesVisible) _updateFlameTransforms(_launchOffset);
+    _updateSmoke(liftElapsed);
 
-      if (_launchOffset >= _kGoneHeight) {
-        _launchTimer?.cancel();
-        unawaited(_enginePlayer.stop());
-        _engineAudioRunning = false;
-        setState(() {
-          _launchPhase = LaunchPhase.gone;
-          _message = 'Saturn V has cleared the clouds. Press Relaunch to go '
-              'again.';
-        });
-      }
+    if (!_cloudVisible && _launchOffset >= _kCloudShowOffset) {
+      _showCloudLayer();
+    }
+
+    if (saturnAscentFinished(liftElapsed)) {
+      _stopLaunchTimer();
+      _hideFlames();
+      unawaited(_enginePlayer.stop());
+      _engineAudioRunning = false;
+      setState(() {
+        _launchPhase = LaunchPhase.gone;
+        _message = 'Saturn V has cleared the clouds. Press Relaunch to go '
+            'again.';
+      });
     }
   }
 
@@ -656,70 +765,119 @@ class _ARRocketPageState extends State<ARRocketPage>
     }
   }
 
-  Future<void> _addCloudLayer(ARPlaneAnchor anchor) async {
-    final om = _objectManager;
-    if (om == null) return;
-    final cloudNode = ARNode(
-      type: NodeType.localGLTF2,
-      uri: _cloudModelAssetPath,
-      scale: Vector3.all(1.5 * _platformScale),
-      position: Vector3(0.0, -10.0, 0.0),
-      rotation: Vector4(0.0, 1.0, 0.0, 0.0),
+  void _setRocketHeight(ARNode rocket, double height) {
+    rocket.transform = Matrix4.compose(
+      Vector3(0.0, height, 0.0),
+      Quaternion.identity(),
+      _rocketScale,
     );
-    final added = await om.addNode(cloudNode, planeAnchor: anchor);
-    if (added ?? false) {
-      _cloudNode = cloudNode;
-    }
   }
 
-  Future<void> _addEngineFlameNodes(ARPlaneAnchor anchor) async {
+  /// Adds the exhaust plumes (outer and inner cone per F-1 engine), the
+  /// ground smoke and the cloud layer, all parked invisible at the pad.
+  Future<void> _addEffectNodes(ARPlaneAnchor anchor) async {
     final om = _objectManager;
     if (om == null) return;
 
-    _flameNodes.clear();
+    _flameOuterNodes.clear();
+    _flameInnerNodes.clear();
+    _smokeNode = null;
+    _cloudNode = null;
 
-    for (final offset in _engineOffsets) {
-      final node = ARNode(
-        type: NodeType.localGLTF2,
-        uri: _flameSpriteModelAssetPath,
-        scale: _flameScale,
-        position: Vector3(offset.x, _kPlumeHiddenY, offset.z),
-        rotation: Vector4(1.0, 0.0, 0.0, math.pi / 2),
-      );
+    Future<ARNode?> add(String uri) async {
+      final node = _hiddenEffectNode(uri);
+      final added = await om.addNode(node, planeAnchor: anchor) ?? false;
+      return added ? node : null;
+    }
 
-      final didAdd = await om.addNode(node, planeAnchor: anchor);
-      if (didAdd ?? false) {
-        _flameNodes.add(node);
+    for (var i = 0; i < _engineOffsets.length; i++) {
+      final outer = await add(_flameOuterModelAssetPath);
+      final inner = await add(_flameInnerModelAssetPath);
+      if (!mounted) return;
+      if (outer != null && inner != null) {
+        _flameOuterNodes.add(outer);
+        _flameInnerNodes.add(inner);
       }
     }
+    _smokeNode = await add(_smokeModelAssetPath);
+    _cloudNode = await add(_cloudModelAssetPath);
+
+    // A launch that started while these were loading picks them up now.
+    if (_flamesVisible) _updateFlameTransforms(_launchOffset);
+    if (_cloudVisible) _showCloudLayer();
   }
 
-  Vector3 get _flameScale {
-    final c = _platformScale;
-    return Vector3(0.36 * c, 1.20 * c, 0.36 * c);
+  void _hideEffects() {
+    _hideFlames();
+    _smokeNode?.transform = _hiddenTransform;
+    _cloudNode?.transform = _hiddenTransform;
+    _cloudVisible = false;
   }
 
-  Vector3 _flameLocalPosition(Vector3 engineOffset, double rocketOffsetY) {
-    return Vector3(
-      engineOffset.x,
-      _kEngineBaseY + rocketOffsetY,
-      engineOffset.z,
-    );
-  }
-
-  void _updateFlameTransforms(double rocketOffsetY) {
-    final count = math.min(_flameNodes.length, _engineOffsets.length);
-    for (var i = 0; i < count; i++) {
-      _flameNodes[i].position = _flameLocalPosition(
-        _engineOffsets[i],
-        rocketOffsetY,
-      );
+  void _hideFlames() {
+    _flamesVisible = false;
+    for (final node in <ARNode>[..._flameOuterNodes, ..._flameInnerNodes]) {
+      node.transform = _hiddenTransform;
     }
   }
 
   void _showFlames() {
     _flamesVisible = true;
     _updateFlameTransforms(_launchOffset);
+  }
+
+  /// Positions a flame cone (apex up) so its apex sits [apexAboveNozzle]
+  /// metres inside the engine bell and it hangs [length] metres below that,
+  /// with a little random flicker in length.
+  Matrix4 _flameTransform(
+    Vector3 engine,
+    double rocketY,
+    double length,
+    double widthScale,
+    double apexAboveNozzle,
+  ) {
+    final flickered = length * (0.9 + 0.2 * _flicker.nextDouble());
+    final apexY =
+        rocketY + _kNozzleExitModelY * kRocketModelScale + apexAboveNozzle;
+    return _nodeTransform(
+      Vector3(engine.x, apexY - flickered, engine.z),
+      Vector3(widthScale, flickered, widthScale),
+    );
+  }
+
+  void _updateFlameTransforms(double rocketY) {
+    final count = math.min(_flameOuterNodes.length, _engineOffsets.length);
+    for (var i = 0; i < count; i++) {
+      final engine = _engineOffsets[i];
+      _flameOuterNodes[i].transform = _flameTransform(
+        engine,
+        rocketY,
+        _kFlameOuterLength,
+        _kFlameOuterWidthScale,
+        _kFlameOuterApexAboveNozzle,
+      );
+      _flameInnerNodes[i].transform = _flameTransform(
+        engine,
+        rocketY,
+        _kFlameInnerLength,
+        _kFlameInnerWidthScale,
+        _kFlameInnerApexAboveNozzle,
+      );
+    }
+  }
+
+  /// Ground smoke billows out around the pad over the first seconds.
+  void _updateSmoke(double liftElapsed) {
+    final smoke = _smokeNode;
+    if (smoke == null || liftElapsed > _kSmokeGrowSeconds + 0.1) return;
+    final t = (liftElapsed / _kSmokeGrowSeconds).clamp(0.0, 1.0);
+    final grow = 1 - (1 - t) * (1 - t);
+    final width = _kSmokeMaxWidthScale * (0.2 + 0.8 * grow);
+    final height = _kSmokeMaxHeight * (0.3 + 0.7 * grow);
+    smoke.transform = _nodeTransform(
+      Vector3.zero(),
+      Vector3(width, height, width),
+    );
   }
 
   Future<void> _playCountdownAudio() async {
@@ -753,10 +911,11 @@ class _ARRocketPageState extends State<ARRocketPage>
   }
 
   void _showCloudLayer() {
-    final cn = _cloudNode;
-    if (cn == null) return;
     _cloudVisible = true;
-    cn.position = Vector3(0.0, _kCloudLayerHeight, 0.0);
+    _cloudNode?.transform = _nodeTransform(
+      Vector3(0.0, _kCloudLayerHeight, 0.0),
+      Vector3.all(_kCloudModelScale),
+    );
   }
 
   Future<void> _handlePrimaryAction() async {
