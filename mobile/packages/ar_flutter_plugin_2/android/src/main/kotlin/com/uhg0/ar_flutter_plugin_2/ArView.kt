@@ -61,6 +61,7 @@ import io.github.sceneview.math.Scale
 import io.github.sceneview.math.colorOf
 import io.github.sceneview.loaders.MaterialLoader
 import com.google.ar.core.exceptions.SessionPausedException
+import dev.romainguy.kotlin.math.Quaternion
 
 class ArView(
     context: Context,
@@ -91,9 +92,15 @@ class ArView(
     private var lastPointCloudTimestamp: Long? = null
     private var lastPointCloudFrame: Frame? = null
     private var pointCloudModelInstances = mutableListOf<ModelInstance>()
-    private var handlePans = false  
+    private var handlePans = false
     private var handleRotation = false
     private var isSessionPaused = false
+
+    // Hand gestures: MediaPipe hand tracking plus relative node manipulation.
+    private var handTracker: HandTracker? = null
+    private var lastFrame: Frame? = null
+    // Scale each node had when it was built, so setNodeRelativeScale is relative to it.
+    private val nodeBaseScales = mutableMapOf<String, Float>()
 
     private class PointCloudNode(
         modelInstance: ModelInstance,
@@ -112,6 +119,7 @@ class ArView(
                 "snapshot" -> handleSnapshot(result)
                 "disableCamera" -> handleDisableCamera(result)
                 "enableCamera" -> handleEnableCamera(result)
+                "setHandTracking" -> handleSetHandTracking(call, result)
                 else -> result.notImplemented()
             }
         }
@@ -136,6 +144,9 @@ class ArView(
     private val onObjectMethodCall =
         MethodChannel.MethodCallHandler { call, result ->
             when (call.method) {
+                // ARObjectManager.onInitialize() sends "init"; without this branch every
+                // session start logged a MissingPluginException.
+                "init" -> result.success(null)
                 "addNode" -> {
                     val nodeData = call.arguments as? Map<String, Any>
                     nodeData?.let {
@@ -150,6 +161,9 @@ class ArView(
                 "transformationChanged" -> {
                     handleTransformNode(call, result)
                 }
+                "dragNodeOnScreen" -> handleDragNodeOnScreen(call, result)
+                "setNodeRelativeScale" -> handleSetNodeRelativeScale(call, result)
+                "rotateNodeBy" -> handleRotateNodeBy(call, result)
                 else -> result.notImplemented()
             }
         }
@@ -352,6 +366,7 @@ class ArView(
                     isPositionEditable = handlePans
                     isRotationEditable = handleRotation
                     name = nodeData["name"] as? String
+                    name?.let { nodeBaseScales[it] = scale.x }
                 }
             } ?: run {
                 null
@@ -490,6 +505,10 @@ class ArView(
                     try {
                         if (!isSessionPaused) {
                             session?.update()?.let { frame ->
+                                lastFrame = frame
+                                // Cheap unless a detection is due (throttled inside).
+                                handTracker?.maybeDetect(frame)
+
                                 if (showAnimatedGuide) {
                                     frame.getUpdatedTrackables(Plane::class.java).forEach { plane ->
                                         if (plane.trackingState == TrackingState.TRACKING) {
@@ -693,6 +712,7 @@ class ArView(
                 node.destroy()
                 // Enfin le retirer de notre Map
                 nodesMap.remove(nodeName)
+                nodeBaseScales.remove(nodeName)
                 
                 Log.d(TAG, "Node removed successfully and destroyed")
                 result.success(nodeName)
@@ -1202,6 +1222,176 @@ class ArView(
         }
     }
 
+    // ---------------------------------------------------------------------
+    // Hand gestures
+    // ---------------------------------------------------------------------
+
+    /**
+     * Turns camera based hand tracking on or off. While on, every detection tick is sent to
+     * Dart as "onHandGesture" {timestampMs, hands: [{pinchRatio, cx, cy, confidence, landmarks}]}
+     * with view-normalized coordinates. Returns false when the landmarker cannot start.
+     */
+    private fun handleSetHandTracking(call: MethodCall, result: MethodChannel.Result) {
+        try {
+            val enabled = call.argument<Boolean>("enabled") ?: false
+            Log.i(TAG, "setHandTracking(enabled=$enabled)")
+            if (enabled) {
+                if (handTracker == null) {
+                    handTracker = HandTracker(viewContext) { payload ->
+                        mainScope.launch {
+                            sessionChannel.invokeMethod("onHandGesture", payload)
+                        }
+                    }
+                }
+                val started = handTracker?.start() == true
+                if (!started) handTracker = null
+                Log.i(TAG, "HandTracker start -> $started")
+                result.success(started)
+            } else {
+                handTracker?.close()
+                handTracker = null
+                result.success(true)
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to toggle hand tracking", e)
+            handTracker?.close()
+            handTracker = null
+            result.success(false)
+        }
+    }
+
+    /**
+     * Casts a ray through a view-normalized point (0..1, origin top-left) and intersects it with
+     * the horizontal plane at height [planeY]. ARCore's projection matrix already accounts for
+     * the display rotation set by applyDisplayGeometry(), so this is correct in landscape.
+     */
+    private fun rayToHorizontalPlane(frame: Frame, nx: Float, ny: Float, planeY: Float): FloatArray? {
+        val camera = frame.camera
+        if (camera.trackingState != TrackingState.TRACKING) return null
+        val projection = FloatArray(16)
+        camera.getProjectionMatrix(projection, 0, 0.05f, 100f)
+        val view = FloatArray(16)
+        camera.getViewMatrix(view, 0)
+        val viewProjection = FloatArray(16)
+        android.opengl.Matrix.multiplyMM(viewProjection, 0, projection, 0, view, 0)
+        val inverse = FloatArray(16)
+        if (!android.opengl.Matrix.invertM(inverse, 0, viewProjection, 0)) return null
+
+        val ndcX = nx * 2f - 1f
+        val ndcY = 1f - ny * 2f
+        val near = FloatArray(4)
+        val far = FloatArray(4)
+        android.opengl.Matrix.multiplyMV(near, 0, inverse, 0, floatArrayOf(ndcX, ndcY, -1f, 1f), 0)
+        android.opengl.Matrix.multiplyMV(far, 0, inverse, 0, floatArrayOf(ndcX, ndcY, 1f, 1f), 0)
+        if (near[3] == 0f || far[3] == 0f) return null
+        for (i in 0..2) {
+            near[i] /= near[3]
+            far[i] /= far[3]
+        }
+        val dirY = far[1] - near[1]
+        if (kotlin.math.abs(dirY) < 1e-6f) return null
+        val t = (planeY - near[1]) / dirY
+        // Behind the camera, or past the far plane (looking at the horizon).
+        if (t <= 0f || t > 1f) return null
+        return floatArrayOf(
+            near[0] + (far[0] - near[0]) * t,
+            planeY,
+            near[2] + (far[2] - near[2]) * t,
+        )
+    }
+
+    /**
+     * Moves a node along its own horizontal plane by the world distance between two screen
+     * points (view-normalized). Relative, so it composes with SceneView's touch drag.
+     */
+    private fun handleDragNodeOnScreen(call: MethodCall, result: MethodChannel.Result) {
+        try {
+            val node = call.argument<String>("name")?.let { nodesMap[it] }
+            val frame = lastFrame
+            val fromX = call.argument<Double>("fromX")?.toFloat()
+            val fromY = call.argument<Double>("fromY")?.toFloat()
+            val toX = call.argument<Double>("toX")?.toFloat()
+            val toY = call.argument<Double>("toY")?.toFloat()
+            if (node == null || frame == null || fromX == null || fromY == null ||
+                toX == null || toY == null
+            ) {
+                result.success(false)
+                return
+            }
+            val current = node.worldPosition
+            val from = rayToHorizontalPlane(frame, fromX, fromY, current.y)
+            val to = rayToHorizontalPlane(frame, toX, toY, current.y)
+            if (from == null || to == null) {
+                result.success(false)
+                return
+            }
+            var dx = to[0] - from[0]
+            var dz = to[2] - from[2]
+            val step = kotlin.math.hypot(dx, dz)
+            if (step > MAX_DRAG_STEP_METERS) {
+                dx *= MAX_DRAG_STEP_METERS / step
+                dz *= MAX_DRAG_STEP_METERS / step
+            }
+            var newX = current.x + dx
+            var newZ = current.z + dz
+            // Keep the model within reach of the camera.
+            val cameraPose = frame.camera.pose
+            val offX = newX - cameraPose.tx()
+            val offZ = newZ - cameraPose.tz()
+            val reach = kotlin.math.hypot(offX, offZ)
+            if (reach > MAX_DRAG_REACH_METERS) {
+                newX = cameraPose.tx() + offX / reach * MAX_DRAG_REACH_METERS
+                newZ = cameraPose.tz() + offZ / reach * MAX_DRAG_REACH_METERS
+            }
+            node.worldPosition = Position(newX, current.y, newZ)
+            result.success(true)
+        } catch (e: Exception) {
+            Log.e(TAG, "dragNodeOnScreen failed", e)
+            result.success(false)
+        }
+    }
+
+    /** Sets a node's scale as a multiple of the scale it was built with. */
+    private fun handleSetNodeRelativeScale(call: MethodCall, result: MethodChannel.Result) {
+        try {
+            val name = call.argument<String>("name")
+            val node = name?.let { nodesMap[it] }
+            val relative = call.argument<Double>("scale")?.toFloat()
+            if (node == null || relative == null || relative <= 0f) {
+                result.success(false)
+                return
+            }
+            val base = nodeBaseScales[name] ?: node.scale.x
+            node.scale = Scale(base * relative.coerceIn(0.05f, 20f))
+            result.success(true)
+        } catch (e: Exception) {
+            Log.e(TAG, "setNodeRelativeScale failed", e)
+            result.success(false)
+        }
+    }
+
+    /** Rotates a node around the vertical axis by [degrees]. Relative, like touch twist. */
+    private fun handleRotateNodeBy(call: MethodCall, result: MethodChannel.Result) {
+        try {
+            val node = call.argument<String>("name")?.let { nodesMap[it] }
+            val degrees = call.argument<Double>("degrees")?.toFloat()
+            if (node == null || degrees == null) {
+                result.success(false)
+                return
+            }
+            node.quaternion = Quaternion.fromAxisAngle(Direction(0f, 1f, 0f), degrees) * node.quaternion
+            result.success(true)
+        } catch (e: Exception) {
+            Log.e(TAG, "rotateNodeBy failed", e)
+            result.success(false)
+        }
+    }
+
+    private companion object {
+        const val MAX_DRAG_STEP_METERS = 0.35f
+        const val MAX_DRAG_REACH_METERS = 4f
+    }
+
     override fun getView(): View = rootLayout
 
     override fun dispose() {
@@ -1210,7 +1400,11 @@ class ArView(
         objectChannel.setMethodCallHandler(null)
         anchorChannel.setMethodCallHandler(null)
         displayManager.unregisterDisplayListener(displayListener)
+        handTracker?.close()
+        handTracker = null
+        lastFrame = null
         nodesMap.clear()
+        nodeBaseScales.clear()
         sceneView.destroy()
         pointCloudNodes.toList().forEach { removePointCloudNode(it) }
         pointCloudModelInstances.clear()

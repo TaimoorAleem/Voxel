@@ -145,4 +145,41 @@ class ARObjectManager {
   removeNode(ARNode node) {
     _channel.invokeMethod<String>('removeNode', {'name': node.name});
   }
+
+  /// Moves [node] along its horizontal plane by the world distance between
+  /// two view-normalized screen points (0..1, origin top-left). Relative, so
+  /// it composes with native touch dragging. Returns false if either point
+  /// does not hit the plane or the platform does not support it (Android
+  /// only).
+  Future<bool> dragNodeOnScreen(
+    ARNode node, {
+    required double fromX,
+    required double fromY,
+    required double toX,
+    required double toY,
+  }) =>
+      _invokeBool('dragNodeOnScreen', {
+        'name': node.name,
+        'fromX': fromX,
+        'fromY': fromY,
+        'toX': toX,
+        'toY': toY,
+      });
+
+  /// Sets [node]'s scale to [scale] times the scale it was added with
+  /// (Android only).
+  Future<bool> setNodeRelativeScale(ARNode node, double scale) =>
+      _invokeBool('setNodeRelativeScale', {'name': node.name, 'scale': scale});
+
+  /// Rotates [node] around the vertical axis by [degrees] (Android only).
+  Future<bool> rotateNodeBy(ARNode node, double degrees) =>
+      _invokeBool('rotateNodeBy', {'name': node.name, 'degrees': degrees});
+
+  Future<bool> _invokeBool(String method, Map<String, Object?> args) async {
+    try {
+      return await _channel.invokeMethod<bool>(method, args) ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
 }

@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:ar_flutter_plugin_2/datatypes/config_planedetection.dart';
 import 'package:ar_flutter_plugin_2/models/ar_anchor.dart';
 import 'package:ar_flutter_plugin_2/models/ar_hittest_result.dart';
+import 'package:ar_flutter_plugin_2/models/hand_gesture_frame.dart';
 import 'package:ar_flutter_plugin_2/utils/json_converters.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -36,6 +37,10 @@ class ARSessionManager {
 
   /// Callback that is triggered once error is triggered
   ErrorHandler? onError;
+
+  /// Receives hand tracking ticks while hand tracking is enabled
+  /// (see [setHandTracking]).
+  void Function(HandGestureFrame frame)? onHandGesture;
 
   ARSessionManager(int id, this.buildContext, this.planeDetectionConfig,
       {this.debug = false}) {
@@ -121,6 +126,19 @@ class ARSessionManager {
     _channel.invokeMethod<void>('enableCamera');
   }
 
+  /// Enables or disables camera based hand tracking (MediaPipe, Android
+  /// only). Returns false if it is unsupported or the model failed to load.
+  Future<bool> setHandTracking(bool enabled) async {
+    try {
+      final supported = await _channel
+          .invokeMethod<bool>('setHandTracking', {'enabled': enabled});
+      return supported ?? false;
+    } catch (e) {
+      print('Error caught: ' + e.toString());
+      return false;
+    }
+  }
+
   //Show or hide planes
   void showPlanes(bool showPlanes){
     _channel.invokeMethod<void>('showPlanes', {
@@ -165,6 +183,12 @@ class ARSessionManager {
           if (onPlaneDetected != null) {
             final planeCountResult = call.arguments as int;
             onPlaneDetected(planeCountResult);
+          }
+          break;
+        case 'onHandGesture':
+          if (onHandGesture != null) {
+            onHandGesture!(HandGestureFrame.fromMap(
+                call.arguments as Map<dynamic, dynamic>));
           }
           break;
         case 'dispose':

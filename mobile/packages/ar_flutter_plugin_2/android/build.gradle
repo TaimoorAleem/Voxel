@@ -46,6 +46,7 @@ android {
     defaultConfig {
         minSdkVersion 28
         targetSdkVersion 34
+        consumerProguardFiles 'proguard-rules.pro'
     }
 }
 
@@ -53,4 +54,6 @@ dependencies {
     implementation "org.jetbrains.kotlin:kotlin-stdlib-jdk7:$kotlin_version"
     implementation 'io.github.sceneview:arsceneview:2.2.1'
     implementation 'androidx.constraintlayout:constraintlayout:2.1.4'
+    // Hand tracking for the pinch, drag and zoom gestures (HandTracker.kt).
+    implementation 'com.google.mediapipe:tasks-vision:0.10.14'
 }

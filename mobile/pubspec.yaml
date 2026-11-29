@@ -16,9 +16,11 @@ dependencies:
   permission_handler: ^11.3.1
   vector_math: ^2.2.0
 
-# ar_flutter_plugin_2 is vendored (unchanged upstream 0.0.3 plus a fix for the
-# ARCore camera feed being rotated 90 degrees in the landscape-locked activity).
-# See mobile/packages/ar_flutter_plugin_2/android/.../ArView.kt.
+# ar_flutter_plugin_2 is vendored: upstream 0.0.3 plus a fix for the ARCore
+# camera feed being rotated 90 degrees in the landscape-locked activity, and
+# MediaPipe hand tracking with relative node drag/scale/rotate for the hand
+# gestures. See mobile/packages/ar_flutter_plugin_2/android/.../ArView.kt and
+# HandTracker.kt.
 dependency_overrides:
   ar_flutter_plugin_2:
     path: packages/ar_flutter_plugin_2
