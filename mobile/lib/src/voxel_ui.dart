@@ -12,7 +12,7 @@ const kVoxelPanel = Color(0xE6060E15);
 /// IBM blue, used for the watsonx badge.
 const kIbmBlue = Color(0xFF0F62FE);
 
-BoxDecoration voxelPanelDecoration({double radius = 18}) => BoxDecoration(
+BoxDecoration voxelPanelDecoration({double radius = 14}) => BoxDecoration(
   color: kVoxelPanel,
   border: Border.all(color: kVoxelPrimary.withValues(alpha: 0.45)),
   borderRadius: BorderRadius.only(
@@ -29,17 +29,22 @@ ButtonStyle voxelButtonStyle({bool compact = false}) => FilledButton.styleFrom(
   disabledBackgroundColor: kVoxelPrimary.withValues(alpha: 0.25),
   disabledForegroundColor: Colors.black54,
   padding: compact
-      ? const EdgeInsets.symmetric(horizontal: 12, vertical: 8)
-      : const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      ? const EdgeInsets.symmetric(horizontal: 10, vertical: 6)
+      : const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+  // Keeps buttons small over the camera feed (the Material default minimum
+  // is 64x40 inside a 48 tap target).
+  minimumSize: compact ? const Size(0, 30) : const Size(0, 36),
+  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+  visualDensity: VisualDensity.compact,
   textStyle: TextStyle(
-    fontSize: compact ? 12 : 14,
+    fontSize: compact ? 11 : 12.5,
     fontWeight: FontWeight.w700,
     letterSpacing: 0.8,
   ),
   shape: const BeveledRectangleBorder(
     borderRadius: BorderRadius.only(
-      topLeft: Radius.circular(10),
-      bottomRight: Radius.circular(10),
+      topLeft: Radius.circular(8),
+      bottomRight: Radius.circular(8),
     ),
   ),
 );
@@ -62,26 +67,26 @@ class VoxelStatusPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 380),
+      constraints: const BoxConstraints(maxWidth: 300),
       child: DecoratedBox(
-        decoration: voxelPanelDecoration(radius: 14),
+        decoration: voxelPanelDecoration(radius: 10),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               if (busy)
                 const SizedBox(
-                  width: 18,
-                  height: 18,
+                  width: 14,
+                  height: 14,
                   child: CircularProgressIndicator(
-                    strokeWidth: 2,
+                    strokeWidth: 1.8,
                     color: kVoxelPrimary,
                   ),
                 )
               else
-                Icon(icon, color: kVoxelPrimary, size: 20),
-              const SizedBox(width: 10),
+                Icon(icon, color: kVoxelPrimary, size: 16),
+              const SizedBox(width: 8),
               Flexible(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -89,22 +94,24 @@ class VoxelStatusPill extends StatelessWidget {
                   children: [
                     Text(
                       title.toUpperCase(),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         color: Colors.white,
-                        fontSize: 13,
+                        fontSize: 11,
                         fontWeight: FontWeight.w700,
-                        letterSpacing: 1.1,
+                        letterSpacing: 0.9,
                       ),
                     ),
                     if (message != null && message!.isNotEmpty) ...[
-                      const SizedBox(height: 2),
+                      const SizedBox(height: 1),
                       Text(
                         message!,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           color: kVoxelLight.withValues(alpha: 0.9),
-                          fontSize: 12,
+                          fontSize: 10.5,
                         ),
                       ),
                     ],
@@ -136,24 +143,24 @@ class WatsonxBadge extends StatelessWidget {
     return DecoratedBox(
       decoration: BoxDecoration(
         color: kIbmBlue,
-        borderRadius: BorderRadius.circular(4),
+        borderRadius: BorderRadius.circular(3),
       ),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.auto_awesome, size: 12, color: Colors.white),
-            const SizedBox(width: 6),
+            const Icon(Icons.auto_awesome, size: 10, color: Colors.white),
+            const SizedBox(width: 4),
             Flexible(
               child: Text(
                 model == null ? service : '$service · $model',
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
                   color: Colors.white,
-                  fontSize: 11,
+                  fontSize: 9.5,
                   fontWeight: FontWeight.w600,
-                  letterSpacing: 0.3,
+                  letterSpacing: 0.2,
                 ),
               ),
             ),
@@ -201,17 +208,17 @@ class FactsPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return DecoratedBox(
-      decoration: voxelPanelDecoration(),
+      decoration: voxelPanelDecoration(radius: 12),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 10, 6, 12),
+        padding: const EdgeInsets.fromLTRB(10, 4, 2, 8),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               children: [
-                const Icon(Icons.school_rounded, color: kVoxelPrimary, size: 18),
-                const SizedBox(width: 8),
+                const Icon(Icons.school_rounded, color: kVoxelPrimary, size: 14),
+                const SizedBox(width: 6),
                 Expanded(
                   child: Text(
                     topic.toUpperCase(),
@@ -219,26 +226,31 @@ class FactsPanel extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       color: Colors.white,
-                      fontSize: 13,
+                      fontSize: 11,
                       fontWeight: FontWeight.w700,
-                      letterSpacing: 1.1,
+                      letterSpacing: 0.9,
                     ),
                   ),
                 ),
                 if (onClose != null)
                   IconButton(
                     visualDensity: VisualDensity.compact,
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(
+                      minWidth: 30,
+                      minHeight: 30,
+                    ),
                     icon: const Icon(
                       Icons.close_rounded,
                       color: Colors.white54,
-                      size: 18,
+                      size: 16,
                     ),
                     onPressed: onClose,
                   ),
               ],
             ),
             Padding(
-              padding: const EdgeInsets.only(right: 8, bottom: 8),
+              padding: const EdgeInsets.only(right: 8, bottom: 6),
               child: WatsonxBadge(source: source),
             ),
             Flexible(
@@ -247,7 +259,7 @@ class FactsPanel extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    if (header != null) ...[header!, const SizedBox(height: 10)],
+                    if (header != null) ...[header!, const SizedBox(height: 6)],
                     if (loading && facts.isEmpty)
                       const _FactsLoading()
                     else if (error != null && facts.isEmpty)
@@ -275,13 +287,13 @@ class _FactTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.only(bottom: 5),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
-            width: 20,
-            height: 20,
+            width: 16,
+            height: 16,
             alignment: Alignment.center,
             decoration: BoxDecoration(
               border: Border.all(color: kVoxelPrimary.withValues(alpha: 0.6)),
@@ -291,19 +303,19 @@ class _FactTile extends StatelessWidget {
               '$index',
               style: const TextStyle(
                 color: kVoxelPrimary,
-                fontSize: 11,
+                fontSize: 9.5,
                 fontWeight: FontWeight.w700,
               ),
             ),
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: 7),
           Expanded(
             child: Text(
               text,
               style: TextStyle(
                 color: kVoxelLight.withValues(alpha: 0.95),
-                fontSize: 13,
-                height: 1.35,
+                fontSize: 11.5,
+                height: 1.3,
               ),
             ),
           ),
@@ -321,15 +333,18 @@ class _FactsLoading extends StatelessWidget {
     return Row(
       children: [
         const SizedBox(
-          width: 16,
-          height: 16,
-          child: CircularProgressIndicator(strokeWidth: 2, color: kVoxelPrimary),
+          width: 13,
+          height: 13,
+          child: CircularProgressIndicator(strokeWidth: 1.8, color: kVoxelPrimary),
         ),
-        const SizedBox(width: 10),
+        const SizedBox(width: 8),
         Expanded(
           child: Text(
             'Granite is writing lesson facts...',
-            style: TextStyle(color: kVoxelLight.withValues(alpha: 0.9)),
+            style: TextStyle(
+              color: kVoxelLight.withValues(alpha: 0.9),
+              fontSize: 11.5,
+            ),
           ),
         ),
       ],
@@ -350,21 +365,24 @@ class _FactsError extends StatelessWidget {
       children: [
         Text(
           'Lesson facts are unavailable right now.',
-          style: TextStyle(color: kVoxelLight.withValues(alpha: 0.9)),
+          style: TextStyle(
+            color: kVoxelLight.withValues(alpha: 0.9),
+            fontSize: 11.5,
+          ),
         ),
         const SizedBox(height: 4),
         Text(
           message,
           maxLines: 3,
           overflow: TextOverflow.ellipsis,
-          style: const TextStyle(color: Colors.white38, fontSize: 11),
+          style: const TextStyle(color: Colors.white38, fontSize: 10),
         ),
         if (onRetry != null) ...[
-          const SizedBox(height: 8),
+          const SizedBox(height: 6),
           FilledButton.icon(
             style: voxelButtonStyle(compact: true),
             onPressed: onRetry,
-            icon: const Icon(Icons.refresh_rounded, size: 16),
+            icon: const Icon(Icons.refresh_rounded, size: 14),
             label: const Text('TRY AGAIN'),
           ),
         ],
