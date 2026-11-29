@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:io' show Platform;
 import 'dart:math' as math;
 
@@ -14,6 +13,7 @@ import 'package:ar_flutter_plugin_2/models/ar_anchor.dart';
 import 'package:ar_flutter_plugin_2/models/ar_hittest_result.dart';
 import 'package:ar_flutter_plugin_2/models/ar_node.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:vector_math/vector_math_64.dart' hide Colors;
 
@@ -23,176 +23,75 @@ import 'meshy_proxy_client.dart';
 import 'voxel_ui.dart';
 
 // ---------------------------------------------------------------------------
-// Asset & constants
+// Assets and sizes
 // ---------------------------------------------------------------------------
 
 const _rocketModelAssetPath = 'assets/models/saturn_v_-_nasa/scene.gltf';
 
+/// Height of the placed Saturn V, about the height of a person.
+const double kSaturnRocketHeightMeters = 1.8;
+
+/// Largest dimension of scene.gltf (its height) in model units.
+const double _rocketModelExtent = 110.69;
+
+/// Number of prebuilt diagram copies, each turned [360 / n] degrees further
+/// about the vertical axis. See `tool/build_saturn_diagram.py`.
+const int kSaturnDiagramYawVariants = 8;
+
+/// Largest dimension, in metres, of every `saturn_diagram_N.gltf`. The
+/// diagram (all part cards, their pointers and the Instrument Unit highlight)
+/// is modelled in metres around a [kSaturnRocketHeightMeters] rocket whose
+/// base is the model origin, so it renders 1:1 when its largest dimension is
+/// this many metres.
+const double kSaturnDiagramExtentMeters = 1.49;
+
+/// Asset path of the diagram copy whose cards face [variant] * 45 degrees
+/// round from +Z towards +X.
+String saturnDiagramAsset(int variant) =>
+    'assets/models/flashcards/saturn_diagram_$variant.gltf';
+
+/// Picks the diagram copy whose cards face the camera.
+///
+/// The cards can only be turned by choosing a prebuilt copy, because the
+/// Android plugin ignores node rotations (see [_ARDiagramPageState]).
+int saturnDiagramVariantFacing(Vector3 rocketBase, Vector3 camera) {
+  final dx = camera.x - rocketBase.x;
+  final dz = camera.z - rocketBase.z;
+  if (dx * dx + dz * dz < 1e-6) return 0;
+  final step = 2 * math.pi / kSaturnDiagramYawVariants;
+  return (math.atan2(dx, dz) / step).round() % kSaturnDiagramYawVariants;
+}
+
+/// Reads the camera position out of a raw `getCameraPose` reply. The Android
+/// plugin replies `{position: {x, y, z}, rotation: {...}}`; iOS (and a
+/// patched Android plugin) reply a 16 value column major matrix.
+Vector3? cameraPositionFromPoseReply(Object? reply) {
+  if (reply is List && reply.length == 16) {
+    return Vector3(
+      (reply[12] as num).toDouble(),
+      (reply[13] as num).toDouble(),
+      (reply[14] as num).toDouble(),
+    );
+  }
+  if (reply is Map && reply['position'] is Map) {
+    final p = reply['position'] as Map;
+    final x = p['x'], y = p['y'], z = p['z'];
+    if (x is num && y is num && z is num) {
+      return Vector3(x.toDouble(), y.toDouble(), z.toDouble());
+    }
+  }
+  return null;
+}
+
 /// The plugin's iOS side applies a 0.01 multiplier to every child node loaded
-/// from a GLTF asset.  Multiply the app-level scale by 100 on iOS to
+/// from a GLTF asset. Multiply the app-level scale by 100 on iOS to
 /// compensate.
 const _iosPluginModelScaleCompensation = 100.0;
 
 const _backgroundColor = Color(0xFF05070B);
 
-// ---------------------------------------------------------------------------
-// Hardcoded label data
-// ---------------------------------------------------------------------------
-
-/// A single AR label card descriptor.
-class _DiagramLabel {
-  _DiagramLabel({
-    required this.assetPath,
-    required this.title,
-    required this.description,
-    required this.color,
-    required this.labelOffset, // Position of the floating card (world-space offset from anchor)
-    required this.pointerTarget, // World-space offset of the line's tip on the rocket
-  });
-
-  final String assetPath;
-  final String title;
-  final String description;
-  final Color color;
-
-  /// Offset from the rocket anchor origin where the card will float (metres).
-  final Vector3 labelOffset;
-
-  /// Offset from the rocket anchor origin where the pointer line ends (metres).
-  final Vector3 pointerTarget;
-}
-
-class _DiagramLabelSpec {
-  const _DiagramLabelSpec({
-    required this.assetPath,
-    required this.title,
-    required this.description,
-    required this.color,
-    required this.cardOffset,
-    required this.pointerTarget,
-  });
-
-  final String assetPath;
-  final String title;
-  final String description;
-  final Color color;
-  final Vector3 cardOffset;
-  final Vector3 pointerTarget;
-}
-
-// ---------------------------------------------------------------------------
-// Rocket proportions (rough world-space offsets in metres, Y-axis is up)
-//
-//  The Saturn V model is scaled to ~0.2 m on Android / 20 m on iOS before
-//  the iOS plugin 0.01 compensation, so the *effective* rendered height is
-//  ~0.2 m.  All offsets below are in un-compensated metres so they work the
-//  same on both platforms.
-//
-//   Y=0          → ground / first-stage base
-//   Y=+0.06      → between stage 1 and 2
-//   Y=+0.10      → between stage 2 and 3
-//   Y=+0.14      → upper body / lunar module housing
-//   Y=+0.17      → service module
-//   Y=+0.20      → command module tip
-// ---------------------------------------------------------------------------
-
-// ---------------------------------------------------------------------------
-// Label data — cannot use const because Vector3 has no const constructor
-// ---------------------------------------------------------------------------
-
-final List<_DiagramLabelSpec> _kLabelSpecs = [
-  _DiagramLabelSpec(
-    assetPath: 'assets/models/flashcards/first_stage.gltf',
-    title: 'First Stage',
-    description:
-        'Five F-1 engines producing nearly 7.7 million pounds of thrust. '
-        'Burned for about 2.5 minutes and lifted the rocket to 38 miles altitude.',
-    color: Color(0xFFFF6B35),
-    cardOffset: Vector3(0.62, 0.14, 0.00),
-    pointerTarget: Vector3(0.08, 0.06, 0.00),
-  ),
-  _DiagramLabelSpec(
-    assetPath: 'assets/models/flashcards/second_stage.gltf',
-    title: 'Second Stage',
-    description:
-        'Five J-2 engines burned for about 6 minutes and carried the rocket '
-        'to roughly 115 miles altitude.',
-    color: Color(0xFFFFB347),
-    cardOffset: Vector3(0.62, 0.44, 0.00),
-    pointerTarget: Vector3(0.08, 0.34, 0.00),
-  ),
-  _DiagramLabelSpec(
-    assetPath: 'assets/models/flashcards/third_stage.gltf',
-    title: 'Third Stage',
-    description:
-        'A single J-2 engine that boosted the spacecraft to about '
-        '17,500 mph and sent it toward the Moon.',
-    color: Color(0xFF4FC3F7),
-    cardOffset: Vector3(0.62, 0.70, 0.00),
-    pointerTarget: Vector3(0.08, 0.60, 0.00),
-  ),
-  _DiagramLabelSpec(
-    assetPath: 'assets/models/flashcards/command_module_columbia.gltf',
-    title: 'Command Module Columbia',
-    description:
-        'The living quarters for the astronauts and the only part of the '
-        'spacecraft that returned to Earth.',
-    color: Color(0xFFF48FB1),
-    cardOffset: Vector3(0.62, 1.12, 0.00),
-    pointerTarget: Vector3(0.08, 1.02, 0.00),
-  ),
-  _DiagramLabelSpec(
-    assetPath: 'assets/models/flashcards/service_module.gltf',
-    title: 'Service Module',
-    description:
-        'Housed the propulsion system used to steer the spacecraft, enter '
-        'lunar orbit, and return to Earth.',
-    color: Color(0xFFCE93D8),
-    cardOffset: Vector3(0.62, 0.92, 0.00),
-    pointerTarget: Vector3(0.08, 0.84, 0.00),
-  ),
-  _DiagramLabelSpec(
-    assetPath: 'assets/models/flashcards/instrument_unit.gltf',
-    title: 'Instrument Unit',
-    description:
-        'The guidance computer ring above the third stage, built by IBM in '
-        'Huntsville, Alabama.',
-    color: Color(0xFF0F62FE),
-    // Left side, above the Lunar Module card. Nudge Y on device if the
-    // pointer does not land on the ring between stage three and the adapter.
-    cardOffset: Vector3(-0.62, 0.86, 0.00),
-    pointerTarget: Vector3(-0.08, 0.72, 0.00),
-  ),
-  _DiagramLabelSpec(
-    assetPath: 'assets/models/flashcards/lunar_module.gltf',
-    title: 'Lunar Module',
-    description:
-        'A two-stage spacecraft that carried astronauts from lunar orbit '
-        "to the Moon's surface and back.",
-    color: Color(0xFF81C784),
-    cardOffset: Vector3(-0.62, 0.56, 0.00),
-    pointerTarget: Vector3(-0.08, 0.56, 0.00),
-  ),
-];
-
-List<_DiagramLabel> _buildDiagramLabels() {
-  final labels = <_DiagramLabel>[];
-
-  for (final spec in _kLabelSpecs) {
-    labels.add(
-      _DiagramLabel(
-        assetPath: spec.assetPath,
-        title: spec.title,
-        description: spec.description,
-        color: spec.color,
-        labelOffset: spec.cardOffset,
-        pointerTarget: spec.pointerTarget,
-      ),
-    );
-  }
-
-  return labels;
-}
+/// Highest platform view id probed when looking for the AR session channel.
+const _maxProbedViewId = 64;
 
 // ---------------------------------------------------------------------------
 // Placement state
@@ -223,6 +122,19 @@ class ARDiagramPage extends StatefulWidget {
   State<ARDiagramPage> createState() => _ARDiagramPageState();
 }
 
+/// How the diagram is built, and why.
+///
+/// On Android the vendored ar_flutter_plugin_2 builds every node with
+/// `ModelNode(scaleToUnits = transformation[0])`: it ignores the node's
+/// position and rotation and only fits the model's largest dimension to
+/// `scale.x` metres. Node transform updates are dropped too, and
+/// `getCameraPose`/`getPose` cannot be parsed on the Dart side. So the cards
+/// cannot be separate nodes floating around the rocket, nor billboards.
+///
+/// Instead the cards, pointers and the Instrument Unit highlight are one
+/// prebuilt model ([saturnDiagramAsset]) laid out around a rocket of
+/// [kSaturnRocketHeightMeters], added to the rocket's own anchor at its real
+/// size. The copy whose cards face the camera is picked at placement time.
 class _ARDiagramPageState extends State<ARDiagramPage>
     with WidgetsBindingObserver {
   // AR managers
@@ -233,6 +145,8 @@ class _ARDiagramPageState extends State<ARDiagramPage>
   // Placed objects
   ARPlaneAnchor? _rocketAnchor;
   ARNode? _rocketNode;
+  ARNode? _diagramNode;
+  int? _sessionChannelId;
 
   // State
   _PlacementState _state = _PlacementState.checkingPermission;
@@ -244,29 +158,22 @@ class _ARDiagramPageState extends State<ARDiagramPage>
   int _planeCount = 0;
   bool _showPlacementUi = true;
 
-  Timer? _poseTimer;
-  bool _poseUpdateInFlight = false;
-  late final List<_DiagramLabel> _labels = _buildDiagramLabels();
-  final List<ARNode> _flashcardNodes = <ARNode>[];
-  final List<ARNode> _pointerLineNodes = <ARNode>[];
-
   // -------------------------------------------------------------------
   // Scale helpers
   // -------------------------------------------------------------------
 
-  double get _rocketScaleBase {
-    return 0.012;
+  /// Node scale that renders a model whose largest dimension is
+  /// [assetExtent] model units at [sizeMeters]. Android reads `scale.x` as
+  /// the rendered size of the largest dimension in metres; iOS applies the
+  /// raw scale times 0.01.
+  Vector3 _nodeScale(double sizeMeters, double assetExtent) {
+    if (Platform.isIOS) {
+      return Vector3.all(
+        sizeMeters / assetExtent * _iosPluginModelScaleCompensation,
+      );
+    }
+    return Vector3.all(sizeMeters);
   }
-
-  double get _iosModelCompensation =>
-      Platform.isIOS ? _iosPluginModelScaleCompensation : 1.0;
-
-  Vector3 get _rocketScale {
-    final s = _rocketScaleBase * _iosModelCompensation;
-    return Vector3(s, s, s);
-  }
-
-  Vector3 get _cardScale => Vector3.all(_iosModelCompensation);
 
   // -------------------------------------------------------------------
   // Lifecycle
@@ -288,7 +195,6 @@ class _ARDiagramPageState extends State<ARDiagramPage>
 
   @override
   void dispose() {
-    _poseTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _sessionManager?.dispose();
     super.dispose();
@@ -299,6 +205,8 @@ class _ARDiagramPageState extends State<ARDiagramPage>
   // -------------------------------------------------------------------
 
   Future<void> _ensureCameraPermission({bool requestIfNeeded = true}) async {
+    // Coming back to a placed diagram: keep its status message.
+    if (_rocketNode != null && !requestIfNeeded) return;
     _setOverlay(
       _PlacementState.checkingPermission,
       requestIfNeeded
@@ -412,7 +320,7 @@ class _ARDiagramPageState extends State<ARDiagramPage>
         _isConfiguringSession = false;
         if (_rocketNode != null) {
           _state = _PlacementState.placed;
-          _message = 'Rocket placed. Move around to explore the labels.';
+          _message = 'Walk up to the rocket to read the labels.';
         } else if (_hasHorizontalPlane) {
           _state = _PlacementState.readyToPlace;
           _message = 'Tap a surface to place the Saturn V diagram.';
@@ -476,6 +384,8 @@ class _ARDiagramPageState extends State<ARDiagramPage>
     _setOverlay(_PlacementState.placing, 'Placing the rocket diagram…');
 
     try {
+      // The hit transform carries only a position, so the anchor (and
+      // everything on it) is aligned with the world axes.
       final anchor = ARPlaneAnchor(transformation: hit.worldTransform);
       final didAddAnchor = await am.addAnchor(anchor) ?? false;
       if (!mounted) return;
@@ -491,9 +401,7 @@ class _ARDiagramPageState extends State<ARDiagramPage>
       final node = ARNode(
         type: NodeType.localGLTF2,
         uri: _rocketModelAssetPath,
-        scale: _rocketScale,
-        position: Vector3(0.0, 0.0, 0.0),
-        rotation: Vector4(1.0, 0.0, 0.0, 0.0),
+        scale: _nodeScale(kSaturnRocketHeightMeters, _rocketModelExtent),
       );
 
       final didAdd = await om.addNode(node, planeAnchor: anchor);
@@ -508,44 +416,95 @@ class _ARDiagramPageState extends State<ARDiagramPage>
         return;
       }
 
-      // Store the anchor world transform from the hit result so we can use it
-      // immediately for the label overlay before the first camera poll fires.
-      final anchorTransform = Matrix4.fromFloat64List(
-        hit.worldTransform.storage,
-      );
-
       setState(() {
         _rocketAnchor = anchor;
         _rocketNode = node;
         _state = _PlacementState.placed;
         _showPlacementUi = false;
-        _message = 'Saturn V placed! Walk around to explore the labels.';
+        _message = 'Loading the part labels…';
       });
       _sessionManager?.showPlanes(false);
 
-      final addedCards = await _addFlashcardsAndPointers(anchor);
-      if (!mounted) return;
+      final rocketBase = hit.worldTransform.getTranslation();
+      final camera = await _cameraPosition();
+      if (!mounted || _rocketAnchor != anchor) return;
+      final variant = camera == null
+          ? 0
+          : saturnDiagramVariantFacing(rocketBase, camera);
 
-      if (!addedCards) {
+      final diagram = ARNode(
+        type: NodeType.localGLTF2,
+        uri: saturnDiagramAsset(variant),
+        scale: _nodeScale(kSaturnDiagramExtentMeters, 1.0),
+      );
+      final didAddDiagram = await om.addNode(diagram, planeAnchor: anchor);
+      if (!mounted || _rocketAnchor != anchor) return;
+
+      if (!(didAddDiagram ?? false)) {
         _setOverlay(
-          _PlacementState.error,
-          'Rocket placed, but flashcards failed to load. Reset and try again.',
+          _PlacementState.placed,
+          'Labels failed to load. Tap Move to try again.',
         );
         return;
       }
-
-      // Store once to seed billboard updates immediately.
-      await _updateBillboardsFromAnchorTransform(anchorTransform);
-
-      // Start polling camera pose every ~33 ms (≈30 fps).
-      _startPosePolling();
+      _diagramNode = diagram;
+      _setOverlay(
+        _PlacementState.placed,
+        'Walk up to the rocket to read the labels.',
+      );
     } catch (e) {
       if (!mounted) return;
       _setOverlay(_PlacementState.error, 'Failed to place the rocket: $e');
     }
   }
 
-  MeshyProxyClient? get _client => MeshyProxyConfiguration.fromEnvironment().client;
+  /// World position of the AR camera, or null if it cannot be read.
+  ///
+  /// [ARSessionManager.getCameraPose] always returns null on Android (the
+  /// plugin replies with a map, the manager expects a matrix list) and the
+  /// manager keeps its channel private, so this asks the session channel
+  /// directly and accepts either reply shape.
+  Future<Vector3?> _cameraPosition() async {
+    final id = _sessionChannelId ??= await _findSessionChannelId();
+    if (id == null) return null;
+    try {
+      final reply = await MethodChannel(
+        'arsession_$id',
+      ).invokeMethod<Object?>('getCameraPose');
+      return cameraPositionFromPoseReply(reply);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Finds the id of this page's AR view. Platform view ids grow by one per
+  /// view created and a disposed AR view unregisters its channels, so the
+  /// highest id that still answers belongs to the newest live AR view.
+  Future<int?> _findSessionChannelId() async {
+    Future<int?> probe(int id) async {
+      try {
+        await MethodChannel(
+          'arsession_$id',
+        ).invokeMethod<Object?>('getCameraPose');
+        return id;
+      } on MissingPluginException {
+        return null;
+      } on PlatformException {
+        // The channel exists; it just had no pose to give.
+        return id;
+      } catch (_) {
+        return null;
+      }
+    }
+
+    final found = (await Future.wait([
+      for (var id = 0; id < _maxProbedViewId; id++) probe(id),
+    ])).whereType<int>();
+    return found.isEmpty ? null : found.reduce(math.max);
+  }
+
+  MeshyProxyClient? get _client =>
+      MeshyProxyConfiguration.fromEnvironment().client;
 
   void _showInstrumentUnit() {
     final part = kRocketParts.firstWhere((p) => p.id == 'instrument_unit');
@@ -576,66 +535,26 @@ class _ARDiagramPageState extends State<ARDiagramPage>
     );
   }
 
-  void _startPosePolling() {
-    _poseTimer?.cancel();
-    // About 15 updates a second is smooth enough for billboards and keeps
-    // platform channel traffic low.
-    _poseTimer = Timer.periodic(
-      const Duration(milliseconds: 66),
-      (_) => _updateCameraPose(),
-    );
-  }
-
-  Future<void> _updateCameraPose() async {
-    final sessionManager = _sessionManager;
-    final rocketAnchor = _rocketAnchor;
-    // Skip this tick if the previous update has not finished yet.
-    if (!mounted ||
-        sessionManager == null ||
-        rocketAnchor == null ||
-        _poseUpdateInFlight) {
-      return;
-    }
-    _poseUpdateInFlight = true;
-    try {
-      final anchorPose = await sessionManager.getPose(rocketAnchor);
-      if (!mounted || anchorPose == null) return;
-      await _updateBillboardsFromAnchorTransform(anchorPose);
-    } catch (_) {
-      // A missed frame is harmless.
-    } finally {
-      _poseUpdateInFlight = false;
-    }
-  }
-
   // -------------------------------------------------------------------
   // Reset
   // -------------------------------------------------------------------
 
   Future<void> _reset() async {
-    _poseTimer?.cancel();
     final om = _objectManager;
     final am = _anchorManager;
-    final node = _rocketNode;
+    final nodes = [_diagramNode, _rocketNode].whereType<ARNode>();
     final anchor = _rocketAnchor;
 
     try {
-      for (final lineNode in _pointerLineNodes) {
-        om?.removeNode(lineNode);
+      for (final node in nodes) {
+        om?.removeNode(node);
       }
-      _pointerLineNodes.clear();
-
-      for (final cardNode in _flashcardNodes) {
-        om?.removeNode(cardNode);
-      }
-      _flashcardNodes.clear();
-
-      if (node != null) om?.removeNode(node);
       if (anchor != null) am?.removeAnchor(anchor);
     } catch (_) {}
 
     if (!mounted) return;
     setState(() {
+      _diagramNode = null;
       _rocketNode = null;
       _rocketAnchor = null;
       _showPlacementUi = true;
@@ -647,156 +566,6 @@ class _ARDiagramPageState extends State<ARDiagramPage>
           : 'Move your phone slowly to detect a flat surface.';
     });
     _sessionManager?.showPlanes(true);
-  }
-
-  Future<bool> _addFlashcardsAndPointers(ARPlaneAnchor anchor) async {
-    final objectManager = _objectManager;
-    if (objectManager == null) {
-      return false;
-    }
-
-    _flashcardNodes.clear();
-    _pointerLineNodes.clear();
-
-    for (final label in _labels) {
-      final cardNode = ARNode(
-        type: NodeType.localGLTF2,
-        uri: label.assetPath,
-        scale: _cardScale,
-        position: label.labelOffset,
-        rotation: Vector4(0.0, 1.0, 0.0, 0.0),
-      );
-
-      final didAddCard = await objectManager.addNode(
-        cardNode,
-        planeAnchor: anchor,
-      );
-
-      if (!(didAddCard ?? false)) {
-        continue;
-      }
-
-      _flashcardNodes.add(cardNode);
-
-      final lineVector = label.pointerTarget - label.labelOffset;
-      final lineLength = lineVector.length;
-      if (lineLength <= 0.0001) {
-        continue;
-      }
-
-      final lineCenter = label.labelOffset + (lineVector * 0.5);
-      final lineDirection = lineVector.normalized();
-      final lineRotation = _axisAngleFromTo(
-        Vector3(1.0, 0.0, 0.0),
-        lineDirection,
-      );
-
-      final lineNode = ARNode(
-        type: NodeType.localGLTF2,
-        uri: 'assets/models/dot.gltf',
-        scale: Vector3(
-          (lineLength * 0.5) * _iosModelCompensation,
-          0.004 * _iosModelCompensation,
-          0.004 * _iosModelCompensation,
-        ),
-        position: lineCenter,
-        rotation: lineRotation,
-      );
-
-      final didAddLine = await objectManager.addNode(
-        lineNode,
-        planeAnchor: anchor,
-      );
-
-      if (didAddLine ?? false) {
-        _pointerLineNodes.add(lineNode);
-      }
-    }
-
-    return _flashcardNodes.isNotEmpty;
-  }
-
-  Future<void> _updateBillboardsFromAnchorTransform(Matrix4 anchorWorld) async {
-    if (_flashcardNodes.isEmpty) {
-      return;
-    }
-
-    final sessionManager = _sessionManager;
-    if (sessionManager == null) {
-      return;
-    }
-
-    final cameraPose = await sessionManager.getCameraPose();
-    if (cameraPose == null || !mounted) {
-      return;
-    }
-
-    final cameraWorld = cameraPose.getTranslation();
-    final anchorInverse = Matrix4.inverted(anchorWorld);
-    final cameraLocalV4 = anchorInverse.transform(
-      Vector4(cameraWorld.x, cameraWorld.y, cameraWorld.z, 1.0),
-    );
-    final cameraLocal = Vector3(
-      cameraLocalV4.x,
-      cameraLocalV4.y,
-      cameraLocalV4.z,
-    );
-
-    for (var index = 0; index < _flashcardNodes.length; index++) {
-      final label = _labels[index];
-      final cardNode = _flashcardNodes[index];
-      final toCamera = cameraLocal - label.labelOffset;
-      if (toCamera.length <= 0.0001) {
-        continue;
-      }
-
-      final cardRotation = _quaternionFromTo(
-        Vector3(0.0, 0.0, 1.0),
-        toCamera.normalized(),
-      );
-      cardNode.rotationFromQuaternion = cardRotation;
-    }
-  }
-
-  Vector4 _axisAngleFromTo(Vector3 from, Vector3 to) {
-    final q = _quaternionFromTo(from, to);
-    final safeW = q.w.clamp(-1.0, 1.0);
-    final angle = 2.0 * math.acos(safeW);
-    final s = math.sqrt(math.max(0.0, 1.0 - safeW * safeW));
-
-    if (s < 0.0001) {
-      return Vector4(0.0, 1.0, 0.0, 0.0);
-    }
-
-    return Vector4(q.x / s, q.y / s, q.z / s, angle);
-  }
-
-  Quaternion _quaternionFromTo(Vector3 from, Vector3 to) {
-    final a = from.normalized();
-    final b = to.normalized();
-    final dot = a.dot(b);
-
-    if (dot > 0.9999) {
-      return Quaternion.identity();
-    }
-
-    if (dot < -0.9999) {
-      final orthogonal = (a.cross(Vector3(1.0, 0.0, 0.0)).length > 0.0001)
-          ? a.cross(Vector3(1.0, 0.0, 0.0)).normalized()
-          : a.cross(Vector3(0.0, 1.0, 0.0)).normalized();
-      return Quaternion.axisAngle(orthogonal, math.pi);
-    }
-
-    final axis = a.cross(b);
-    final s = math.sqrt((1.0 + dot) * 2.0);
-    final invS = 1.0 / s;
-
-    return Quaternion(
-      axis.x * invS,
-      axis.y * invS,
-      axis.z * invS,
-      s * 0.5,
-    ).normalized();
   }
 
   // -------------------------------------------------------------------
@@ -876,49 +645,50 @@ class _ARDiagramPageState extends State<ARDiagramPage>
               planeDetectionConfig: PlaneDetectionConfig.horizontal,
             ),
 
-          // HUD after placement: compact status and controls.
+          // HUD after placement: a status pill and one row of small buttons,
+          // so the camera feed keeps the screen.
           if (!_showPlacementUi)
             SafeArea(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+                padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
                 child: Stack(
                   children: [
                     Positioned(
                       top: 0,
                       left: 0,
-                      child: VoxelStatusPill(
-                        icon: Icons.schema_rounded,
-                        title: 'Saturn V diagram',
-                        message: _message,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 300),
+                        child: VoxelStatusPill(
+                          icon: Icons.schema_rounded,
+                          title: 'Saturn V diagram',
+                          message: _message,
+                        ),
                       ),
                     ),
                     Positioned(
                       left: 0,
                       bottom: 0,
-                      child: Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
                         children: [
-                          FilledButton.icon(
-                            style: FilledButton.styleFrom(
-                              backgroundColor: kIbmBlue,
-                              foregroundColor: Colors.white,
-                            ),
+                          _HudButton(
+                            icon: Icons.memory_rounded,
+                            label: 'IBM BRAIN',
+                            background: kIbmBlue,
+                            foreground: Colors.white,
                             onPressed: _showInstrumentUnit,
-                            icon: const Icon(Icons.memory_rounded),
-                            label: const Text('THE IBM BRAIN'),
                           ),
-                          FilledButton.icon(
-                            style: voxelButtonStyle(),
+                          const SizedBox(width: 6),
+                          _HudButton(
+                            icon: Icons.list_alt_rounded,
+                            label: 'ALL PARTS',
                             onPressed: _showPartsSheet,
-                            icon: const Icon(Icons.list_alt_rounded),
-                            label: const Text('ALL PARTS'),
                           ),
-                          FilledButton.icon(
-                            style: voxelButtonStyle(),
+                          const SizedBox(width: 6),
+                          _HudButton(
+                            icon: Icons.refresh_rounded,
+                            label: 'MOVE',
                             onPressed: _reset,
-                            icon: const Icon(Icons.refresh_rounded),
-                            label: const Text('MOVE DIAGRAM'),
                           ),
                         ],
                       ),
@@ -932,27 +702,72 @@ class _ARDiagramPageState extends State<ARDiagramPage>
           if (_showPlacementUi)
             SafeArea(
               child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  children: [
-                    _StatusCard(
-                      state: _state,
-                      message: _message,
-                      planeCount: _planeCount,
-                      isPlaneAvailable: _hasHorizontalPlane,
-                      showReset: _rocketNode != null,
-                      primaryActionLabel: _primaryActionLabel,
-                      onPrimaryAction: _primaryActionLabel == null
-                          ? null
-                          : _handlePrimaryAction,
-                      onReset: _reset,
-                    ),
-                  ],
+                padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
+                child: Align(
+                  alignment: Alignment.topLeft,
+                  child: _StatusCard(
+                    state: _state,
+                    message: _message,
+                    planeCount: _planeCount,
+                    showReset: _rocketNode != null,
+                    primaryActionLabel: _primaryActionLabel,
+                    onPrimaryAction: _primaryActionLabel == null
+                        ? null
+                        : _handlePrimaryAction,
+                    onReset: _reset,
+                  ),
                 ),
               ),
             ),
         ],
       ),
+    );
+  }
+}
+
+/// Small button for the camera HUD.
+class _HudButton extends StatelessWidget {
+  const _HudButton({
+    required this.icon,
+    required this.label,
+    required this.onPressed,
+    this.background,
+    this.foreground,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback? onPressed;
+  final Color? background;
+  final Color? foreground;
+
+  @override
+  Widget build(BuildContext context) {
+    final bg = background;
+    final fg = foreground;
+    return FilledButton.icon(
+      style: voxelButtonStyle(compact: true).copyWith(
+        backgroundColor: bg == null ? null : WidgetStatePropertyAll(bg),
+        foregroundColor: fg == null ? null : WidgetStatePropertyAll(fg),
+        iconColor: fg == null ? null : WidgetStatePropertyAll(fg),
+        padding: const WidgetStatePropertyAll(
+          EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        ),
+        minimumSize: const WidgetStatePropertyAll(Size(0, 32)),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        visualDensity: VisualDensity.compact,
+        textStyle: const WidgetStatePropertyAll(
+          TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 0.6,
+          ),
+        ),
+        iconSize: const WidgetStatePropertyAll(15),
+      ),
+      onPressed: onPressed,
+      icon: Icon(icon),
+      label: Text(label),
     );
   }
 }
@@ -966,7 +781,6 @@ class _StatusCard extends StatelessWidget {
     required this.state,
     required this.message,
     required this.planeCount,
-    required this.isPlaneAvailable,
     required this.showReset,
     required this.primaryActionLabel,
     required this.onPrimaryAction,
@@ -976,7 +790,6 @@ class _StatusCard extends StatelessWidget {
   final _PlacementState state;
   final String message;
   final int planeCount;
-  final bool isPlaneAvailable;
   final bool showReset;
   final String? primaryActionLabel;
   final VoidCallback? onPrimaryAction;
@@ -1006,69 +819,79 @@ class _StatusCard extends StatelessWidget {
     _ => Icons.view_in_ar_rounded,
   };
 
+  String get _surfaceLabel {
+    if (planeCount == 0) return 'No surface yet';
+    return planeCount == 1 ? '1 surface' : '$planeCount surfaces';
+  }
+
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.72),
-        borderRadius: BorderRadius.circular(24),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(_icon(state), color: cs.primary),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    _title(state),
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w600,
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 300),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: Colors.black.withValues(alpha: 0.6),
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 9, 12, 10),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(_icon(state), color: cs.primary, size: 18),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      _title(state),
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
+                  const SizedBox(width: 10),
+                  _Chip(
+                    label: _surfaceLabel,
+                    icon: planeCount > 0
+                        ? Icons.check_circle_outline_rounded
+                        : Icons.camera_alt_outlined,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Text(
+                message,
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: Colors.white.withValues(alpha: 0.9),
+                  fontSize: 12,
+                ),
+              ),
+              if (primaryActionLabel != null) ...[
+                const SizedBox(height: 8),
+                _HudButton(
+                  icon: Icons.videocam_rounded,
+                  label: primaryActionLabel!,
+                  onPressed: onPrimaryAction,
                 ),
               ],
-            ),
-            const SizedBox(height: 10),
-            Text(
-              message,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: Colors.white.withValues(alpha: 0.9),
-              ),
-            ),
-            const SizedBox(height: 10),
-            // Plane count chip
-            _Chip(
-              label: planeCount == 0
-                  ? 'Scanning for surfaces…'
-                  : '$planeCount surface${planeCount == 1 ? '' : 's'} detected',
-              icon: planeCount > 0
-                  ? Icons.check_circle_outline_rounded
-                  : Icons.camera_alt_outlined,
-            ),
-            if (primaryActionLabel != null) ...[
-              const SizedBox(height: 14),
-              FilledButton.icon(
-                onPressed: onPrimaryAction,
-                icon: const Icon(Icons.videocam_rounded),
-                label: Text(primaryActionLabel!),
-              ),
+              if (showReset) ...[
+                const SizedBox(height: 8),
+                _HudButton(
+                  icon: Icons.refresh_rounded,
+                  label: 'Reset diagram',
+                  onPressed: onReset,
+                ),
+              ],
             ],
-            if (showReset) ...[
-              const SizedBox(height: 14),
-              FilledButton.icon(
-                onPressed: onReset,
-                icon: const Icon(Icons.refresh_rounded),
-                label: const Text('Reset diagram'),
-              ),
-            ],
-          ],
+          ),
         ),
       ),
     );
@@ -1089,17 +912,15 @@ class _Chip extends StatelessWidget {
         border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
       ),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 15, color: Colors.white70),
-            const SizedBox(width: 8),
+            Icon(icon, size: 12, color: Colors.white70),
+            const SizedBox(width: 4),
             Text(
               label,
-              style: Theme.of(
-                context,
-              ).textTheme.labelMedium?.copyWith(color: Colors.white),
+              style: const TextStyle(color: Colors.white, fontSize: 10.5),
             ),
           ],
         ),
