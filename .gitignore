@@ -49,6 +49,4 @@ app.*.map.json
 /android/app/profile
 /android/app/release
 
-# Saved demo models (downloaded GLBs)
-/server/models/
 /server/.env.local
