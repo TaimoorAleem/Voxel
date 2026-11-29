@@ -30,11 +30,11 @@ Open Langflow Desktop and open the existing **Voxel** flow (or duplicate it and 
    ```
 
 4. Connect **Chat Input → Prompt Template (topic)** and **Prompt Template → Language Model (input)** and **Language Model → Chat Output**.
-5. In the **Language Model**, choose the **IBM watsonx.ai** provider and fill in:
+5. In Langflow **Settings → Model Providers → IBM WatsonX** (Langflow 1.14 keeps provider credentials here, not in the node), fill in and enable:
    * your watsonx.ai **API key** and **Project ID**
-   * the **URL** for your project's region (Dallas is `https://us-south.ml.cloud.ibm.com`)
-   * a **Granite** model, ideally the same one as `WATSONX_MODEL_ID` in `server/.env.local` (default `ibm/granite-4-h-small`)
-   * temperature around 0.2
+   * the **Endpoint URL** for your project's region (Dallas is `https://us-south.ml.cloud.ibm.com`)
+
+   Then in the flow's **Language Model** node pick a **Granite** model, ideally the same one as `WATSONX_MODEL_ID` in `server/.env.local` (default `ibm/granite-4-h-small`), with temperature around 0.2.
 
    If Langflow reports a missing package for IBM watsonx.ai, install the one it names (it did the same for Gemini before).
 6. Open the **Playground**, type `red panda`, and check that you get the JSON with six facts.
