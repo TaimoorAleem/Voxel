@@ -100,14 +100,43 @@ class ModelLibrary {
   }) async {
     final fileName = '$id.glb';
     final file = File('${directory.path}/$fileName');
-    final request = await _httpClient.getUrl(Uri.parse(glbUrl));
-    final response = await request.close();
-    if (response.statusCode >= 400) {
-      throw HttpException(
-        'Model download failed with HTTP ${response.statusCode}.',
+    try {
+      final request = await _httpClient.getUrl(Uri.parse(glbUrl));
+      final response = await request.close();
+      if (response.statusCode >= 400) {
+        throw HttpException(
+          'Model download failed with HTTP ${response.statusCode}.',
+        );
+      }
+      await response.pipe(file.openWrite());
+    } on HandshakeException catch (error) {
+      // Dart reads the Windows certificate store directly and does not fetch
+      // missing roots the way Windows apps do (fal's file host uses the
+      // SSL.com ECC 2022 root). Windows' curl.exe does, so retry with it.
+      if (!Platform.isWindows) rethrow;
+      stdout.writeln(
+        '[library] TLS check failed in Dart, retrying with curl.exe: '
+        '${error.message}',
       );
+      final result = await Process.run('curl.exe', <String>[
+        '--fail',
+        '--silent',
+        '--show-error',
+        '--location',
+        '--retry',
+        '2',
+        '--output',
+        file.path,
+        glbUrl,
+      ]);
+      if (result.exitCode != 0) {
+        throw HttpException(
+          'Model download failed (curl exit ${result.exitCode}): '
+                  '${result.stderr}'
+              .trim(),
+        );
+      }
     }
-    await response.pipe(file.openWrite());
 
     final model = SavedModel(
       id: id,
