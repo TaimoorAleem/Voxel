@@ -3,10 +3,12 @@ package com.uhg0.ar_flutter_plugin_2
 import android.app.Activity
 import android.content.Context
 import android.graphics.Bitmap
+import android.hardware.display.DisplayManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import android.view.Display
 import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.PixelCopy
@@ -177,20 +179,41 @@ class ArView(
      * wrong whenever the activity is actually in landscape, and ARCore renders the camera
      * image rotated by 90 degrees. The activity's own display has the correct value.
      */
-    private fun activityDisplayRotation(): Int {
+    private fun activityDisplay(): Display {
         val display = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             activity.display
         } else {
-            @Suppress("DEPRECATION")
-            activity.windowManager.defaultDisplay
+            null
         }
         @Suppress("DEPRECATION")
-        return (display ?: activity.windowManager.defaultDisplay).rotation
+        return display ?: activity.windowManager.defaultDisplay
     }
+
+    private fun activityDisplayRotation(): Int = activityDisplay().rotation
 
     private fun applyDisplayGeometry(session: Session?, width: Int, height: Int) {
         if (session == null || width <= 0 || height <= 0) return
         session.setDisplayGeometry(activityDisplayRotation(), width, height)
+    }
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val displayManager =
+        activity.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
+
+    /**
+     * A 180-degree flip between the two landscape orientations keeps the view size (and, with
+     * the host activity's configChanges, does not recreate the activity), so onLayout may not
+     * run. Follow the activity display's rotation changes explicitly instead.
+     */
+    private val displayListener = object : DisplayManager.DisplayListener {
+        override fun onDisplayAdded(displayId: Int) {}
+        override fun onDisplayRemoved(displayId: Int) {}
+        override fun onDisplayChanged(displayId: Int) {
+            if (displayId != activityDisplay().displayId) return
+            mainHandler.post {
+                applyDisplayGeometry(sceneView.session, sceneView.width, sceneView.height)
+            }
+        }
     }
 
     init {
@@ -220,6 +243,7 @@ class ArView(
         sceneView.onSessionCreated = { session ->
             applyDisplayGeometry(session, sceneView.width, sceneView.height)
         }
+        displayManager.registerDisplayListener(displayListener, mainHandler)
 
         rootLayout.addView(sceneView)
 
@@ -1185,6 +1209,7 @@ class ArView(
         sessionChannel.setMethodCallHandler(null)
         objectChannel.setMethodCallHandler(null)
         anchorChannel.setMethodCallHandler(null)
+        displayManager.unregisterDisplayListener(displayListener)
         nodesMap.clear()
         sceneView.destroy()
         pointCloudNodes.toList().forEach { removePointCloudNode(it) }
