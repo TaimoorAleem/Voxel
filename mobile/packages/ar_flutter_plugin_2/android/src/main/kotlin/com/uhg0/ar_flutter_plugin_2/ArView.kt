@@ -3,6 +3,7 @@ package com.uhg0.ar_flutter_plugin_2
 import android.app.Activity
 import android.content.Context
 import android.graphics.Bitmap
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -18,6 +19,7 @@ import com.google.ar.core.Anchor.CloudAnchorState
 import com.google.ar.core.Config
 import com.google.ar.core.Frame
 import com.google.ar.core.Plane
+import com.google.ar.core.Session
 import com.google.ar.core.Pose
 import com.google.ar.core.TrackingState
 import com.uhg0.ar_flutter_plugin_2.Serialization.deserializeMatrix4
@@ -165,8 +167,34 @@ class ArView(
             }
         }
 
+    /**
+     * Rotation of the real screen the activity is shown on.
+     *
+     * Flutter hosts this view in a VirtualDisplay (SceneView is a SurfaceView, so Flutter falls
+     * back from texture-layer to virtual-display mode). A VirtualDisplay always reports
+     * Surface.ROTATION_0, so `view.display.rotation` / `context.display.rotation` (which
+     * SceneView's ARSceneView.onLayout and ARSession use for Session.setDisplayGeometry) are
+     * wrong whenever the activity is actually in landscape, and ARCore renders the camera
+     * image rotated by 90 degrees. The activity's own display has the correct value.
+     */
+    private fun activityDisplayRotation(): Int {
+        val display = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            activity.display
+        } else {
+            @Suppress("DEPRECATION")
+            activity.windowManager.defaultDisplay
+        }
+        @Suppress("DEPRECATION")
+        return (display ?: activity.windowManager.defaultDisplay).rotation
+    }
+
+    private fun applyDisplayGeometry(session: Session?, width: Int, height: Int) {
+        if (session == null || width <= 0 || height <= 0) return
+        session.setDisplayGeometry(activityDisplayRotation(), width, height)
+    }
+
     init {
-        sceneView = ARSceneView(
+        sceneView = object : ARSceneView(
             context = viewContext,
             sharedLifecycle = lifecycle,
             sessionConfiguration = { session, config ->
@@ -178,8 +206,21 @@ class ArView(
                     planeFindingMode = Config.PlaneFindingMode.DISABLED
                 }
             }
-        )
-        
+        ) {
+            override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+                super.onLayout(changed, left, top, right, bottom)
+                // Re-apply with the activity's rotation; super used the VirtualDisplay's.
+                applyDisplayGeometry(session, width, height)
+            }
+        }
+
+        // The session seeds its display rotation from the (virtual) display in its constructor,
+        // and the view may already be laid out by then, so correct it here too. SceneView's
+        // ARSession stores the values and re-applies them on every resume.
+        sceneView.onSessionCreated = { session ->
+            applyDisplayGeometry(session, sceneView.width, sceneView.height)
+        }
+
         rootLayout.addView(sceneView)
 
         sessionChannel.setMethodCallHandler(onSessionMethodCall)
