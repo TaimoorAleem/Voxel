@@ -5,23 +5,45 @@ import 'dart:math';
 
 import 'package:shelf/shelf.dart';
 
+import 'fal_api.dart';
 import 'lesson_facts.dart';
 import 'model_library.dart';
 
+export 'fal_api.dart';
+
+/// Estimated share of a fal.ai generation that is done after [elapsed]
+/// running time. Eases toward 1 and reaches about 0.9 at [typical]; capped
+/// below 1 so the bar only fills when the model is actually ready.
+double falProgressFraction(Duration elapsed, Duration typical) {
+  if (elapsed <= Duration.zero || typical <= Duration.zero) return 0;
+  final t = elapsed.inMilliseconds / typical.inMilliseconds;
+  return min(0.97, 1 - exp(-2.3 * t));
+}
+
 class MeshyProxyApp {
+  /// Generates models with fal.ai when [falApi] is given, otherwise with
+  /// Meshy's own API. The job JSON the app sees is the same either way.
   MeshyProxyApp({
-    required MeshyApi meshyApi,
+    MeshyApi? meshyApi,
+    FalApi? falApi,
     FactsProvider? factsProvider,
     ModelLibrary? library,
     Duration? pollInterval,
     Duration? stageTimeout,
-  }) : _meshyApi = meshyApi,
+    Duration? falTypicalDuration,
+  }) : assert(meshyApi != null || falApi != null),
+       _meshyApi = meshyApi,
+       _falApi = falApi,
        _factsProvider = factsProvider,
        _library = library,
        _pollInterval = pollInterval ?? const Duration(seconds: 5),
-       _stageTimeout = stageTimeout ?? const Duration(minutes: 12);
+       _stageTimeout = stageTimeout ?? const Duration(minutes: 12),
+       _falTypicalDuration =
+           falTypicalDuration ?? const Duration(seconds: 150);
 
-  final MeshyApi _meshyApi;
+  final MeshyApi? _meshyApi;
+  final FalApi? _falApi;
+  final Duration _falTypicalDuration;
   final FactsProvider? _factsProvider;
   final ModelLibrary? _library;
   final Duration _pollInterval;
@@ -36,6 +58,7 @@ class MeshyProxyApp {
     if (request.method == 'GET' && request.url.path == 'healthz') {
       return _jsonResponse(HttpStatus.ok, <String, Object?>{
         'ok': true,
+        'generator': _falApi != null ? 'fal:${_falApi.model}' : 'meshy',
         'facts': _factsProvider?.name,
       });
     }
@@ -242,9 +265,14 @@ class MeshyProxyApp {
   }
 
   Future<void> _runJob(String jobId) async {
+    final falApi = _falApi;
+    if (falApi != null) {
+      return _runFalJob(jobId, falApi);
+    }
+    final meshyApi = _meshyApi!;
     try {
       final job = _requireJob(jobId);
-      final previewTask = await _meshyApi.createPreviewTask(job.prompt);
+      final previewTask = await meshyApi.createPreviewTask(job.prompt);
 
       _updateJob(
         jobId,
@@ -261,7 +289,7 @@ class MeshyProxyApp {
         stageLabel: 'preview',
       );
 
-      final refineTask = await _meshyApi.createRefineTask(
+      final refineTask = await meshyApi.createRefineTask(
         previewTaskId: completedPreviewTask.id,
         prompt: job.prompt,
       );
@@ -315,6 +343,86 @@ class MeshyProxyApp {
     }
   }
 
+  /// One fal.ai request does preview and texturing together and reports no
+  /// percentage, so progress is estimated from elapsed time and shown as the
+  /// app's two stages: shape for the first half, textures for the second.
+  Future<void> _runFalJob(String jobId, FalApi falApi) async {
+    try {
+      final job = _requireJob(jobId);
+      final request = await falApi.submit(job.prompt);
+      _updateJob(
+        jobId,
+        status: MeshyJobStatus.previewing,
+        stage: 'preview',
+        previewTaskId: request.requestId,
+        activeTaskId: request.requestId,
+        meshyStatus: 'IN_QUEUE',
+        progress: 0,
+      );
+
+      final deadline = DateTime.now().add(_stageTimeout);
+      DateTime? startedAt;
+      while (true) {
+        final status = await falApi.status(request);
+        if (status.isCompleted) {
+          if (status.error != null) {
+            throw FalException(status.error!);
+          }
+          break;
+        }
+        if (!status.isQueued) {
+          startedAt ??= DateTime.now();
+        }
+        final elapsed = startedAt == null
+            ? Duration.zero
+            : DateTime.now().difference(startedAt);
+        final fraction = falProgressFraction(elapsed, _falTypicalDuration);
+        final refining = fraction >= 0.5;
+        _updateJob(
+          jobId,
+          status: refining ? MeshyJobStatus.refining : MeshyJobStatus.previewing,
+          stage: refining ? 'refine' : 'preview',
+          refineTaskId: refining ? request.requestId : null,
+          meshyStatus: status.status,
+          progress: _roundProgress(
+            (refining ? fraction - 0.5 : fraction) * 200,
+          ),
+        );
+
+        if (DateTime.now().isAfter(deadline)) {
+          throw FalException(
+            'fal.ai generation timed out after ${_stageTimeout.inMinutes} '
+            'minutes.',
+          );
+        }
+        await Future<void>.delayed(_pollInterval);
+      }
+
+      final result = await falApi.result(request);
+      _updateJob(
+        jobId,
+        status: MeshyJobStatus.completed,
+        stage: 'refine',
+        refineTaskId: request.requestId,
+        activeTaskId: request.requestId,
+        glbUrl: result.glbUrl,
+        thumbnailUrl: result.thumbnailUrl,
+        meshyStatus: 'COMPLETED',
+        progress: 100,
+        error: null,
+      );
+    } catch (error) {
+      _updateJob(
+        jobId,
+        status: MeshyJobStatus.error,
+        error: _normalizeErrorMessage(error),
+      );
+    }
+  }
+
+  double _roundProgress(double value) =>
+      (value.clamp(0.0, 99.0) * 10).roundToDouble() / 10;
+
   Future<MeshyTask> _pollTask(
     String jobId,
     String taskId, {
@@ -323,7 +431,7 @@ class MeshyProxyApp {
     final deadline = DateTime.now().add(_stageTimeout);
 
     while (true) {
-      final task = await _meshyApi.getTask(taskId);
+      final task = await _meshyApi!.getTask(taskId);
       _updateJob(
         jobId,
         status: stageLabel == 'preview'
@@ -445,6 +553,9 @@ class MeshyProxyApp {
       return error.message;
     }
     if (error is MeshyTaskException) {
+      return error.message;
+    }
+    if (error is FalException) {
       return error.message;
     }
     return error.toString();

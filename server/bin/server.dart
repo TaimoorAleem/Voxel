@@ -13,13 +13,23 @@ Future<void> main() async {
     return value == null || value.isEmpty ? null : value;
   }
 
-  final apiKey = read('MESHY_API_KEY');
-  if (apiKey == null) {
+  // 3D generation: fal.ai when FAL_KEY is set, otherwise Meshy directly.
+  final falKey = read('FAL_KEY');
+  final meshyKey = read('MESHY_API_KEY');
+  if (falKey == null && meshyKey == null) {
     stderr.writeln(
-      'MESHY_API_KEY must be set before starting the Meshy proxy.',
+      'Set FAL_KEY (fal.ai) or MESHY_API_KEY before starting the Voxel server.',
     );
     exitCode = 64;
     return;
+  }
+  final FalApi? falApi = falKey == null
+      ? null
+      : FalHttpApi(apiKey: falKey, model: read('FAL_MODEL'));
+  if (falApi != null) {
+    stdout.writeln('3D generation: fal.ai (${falApi.model}).');
+  } else {
+    stdout.writeln('3D generation: Meshy API.');
   }
 
   // Lesson facts: Langflow flow first (it calls watsonx.ai), then watsonx.ai
@@ -80,7 +90,8 @@ Future<void> main() async {
 
   final port = int.tryParse(read('PORT') ?? '8080') ?? 8080;
   final app = MeshyProxyApp(
-    meshyApi: MeshyHttpApi(apiKey: apiKey),
+    meshyApi: falApi == null ? MeshyHttpApi(apiKey: meshyKey!) : null,
+    falApi: falApi,
     factsProvider: factsProvider,
     library: library,
   );
