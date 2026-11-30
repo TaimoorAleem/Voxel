@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:genai_server/src/discovery_beacon.dart';
 import 'package:genai_server/src/lesson_facts.dart';
 import 'package:genai_server/src/meshy_proxy_app.dart';
 import 'package:genai_server/src/model_library.dart';
@@ -38,7 +39,9 @@ Future<void> main() async {
   final providers = <FactsProvider>[];
 
   final langflowFlow = read('LANGFLOW_FLOW_ID');
-  final langflowUrl = Uri.parse(read('LANGFLOW_URL') ?? 'http://127.0.0.1:7860');
+  final langflowUrl = Uri.parse(
+    read('LANGFLOW_URL') ?? 'http://127.0.0.1:7860',
+  );
   if (langflowFlow != null) {
     providers.add(
       LangflowFactsProvider(
@@ -78,7 +81,9 @@ Future<void> main() async {
   final FactsProvider? factsProvider = providers.isEmpty
       ? null
       : CachingFactsProvider(
-          providers.length == 1 ? providers.single : FallbackFactsProvider(providers),
+          providers.length == 1
+              ? providers.single
+              : FallbackFactsProvider(providers),
         );
 
   final library = ModelLibrary(Directory(read('VOXEL_MODELS_DIR') ?? 'models'));
@@ -110,6 +115,21 @@ Future<void> main() async {
   stdout.writeln(
     'Voxel proxy listening on http://${server.address.address}:${server.port}',
   );
+
+  // Lets the Voxel app find this server on the local network by itself.
+  final beaconPort =
+      int.tryParse(read('VOXEL_BEACON_PORT') ?? '') ?? kDefaultBeaconPort;
+  if (beaconPort > 0 && beaconPort < 65536) {
+    final beacon = DiscoveryBeacon(
+      httpPort: server.port,
+      beaconPort: beaconPort,
+    );
+    if (await beacon.start()) {
+      stdout.writeln('Discovery beacon on UDP $beaconPort');
+    }
+  } else {
+    stdout.writeln('Discovery beacon disabled (VOXEL_BEACON_PORT=0).');
+  }
 
   // Optional: warm the cache so demo topics answer instantly.
   final warm = read('WATSONX_WARM_TOPICS');
