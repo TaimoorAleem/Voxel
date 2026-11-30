@@ -23,7 +23,9 @@ import 'model_gestures.dart';
 import 'voxel_ui.dart';
 
 const _jobPollInterval = Duration(seconds: 3);
-const _generatedModelScale = 0.14;
+/// Placed size of generated and saved models: the largest side of the model
+/// in metres (about 42 cm, three times the earlier 14 cm).
+const _generatedModelScale = 0.42;
 
 /// Example prompts shown as one tap chips.
 const kSuggestedPrompts = <String>[
