@@ -107,15 +107,16 @@ class _Intro extends StatelessWidget {
                 ],
               ),
             ),
-            const Text(
-              kVoxelTagline,
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 0.3,
+            if (kVoxelTagline.isNotEmpty)
+              const Text(
+                kVoxelTagline,
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.3,
+                ),
               ),
-            ),
           ],
         ),
         const SizedBox(height: 4),
@@ -241,19 +242,21 @@ class _ModeCard extends StatelessWidget {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 5),
-                    Text(
-                      info.tag,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: kVoxelPrimary.withValues(alpha: 0.85),
-                        fontSize: 9,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 1.2,
+                    if (info.tag.isNotEmpty) ...[
+                      const SizedBox(height: 5),
+                      Text(
+                        info.tag,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: kVoxelPrimary.withValues(alpha: 0.85),
+                          fontSize: 9,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 1.2,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 2),
+                    ],
+                    const SizedBox(height: 4),
                     Text(
                       info.subtitle,
                       style: TextStyle(

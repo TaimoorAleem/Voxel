@@ -30,16 +30,9 @@ const kModes = <ModeInfo>[
   ModeInfo(
     mode: VoxelMode.generator,
     icon: Icons.auto_awesome_rounded,
-    tag: 'ANY TOPIC',
+    tag: '',
     title: 'AI Model Generator',
     subtitle: 'Any topic as a 3D model with six facts.',
-  ),
-  ModeInfo(
-    mode: VoxelMode.explorer,
-    icon: Icons.rocket_launch_rounded,
-    tag: 'SATURN V LESSON',
-    title: 'Saturn V Launch',
-    subtitle: 'Explore the rocket, then launch it.',
   ),
   ModeInfo(
     mode: VoxelMode.diagram,
@@ -47,5 +40,12 @@ const kModes = <ModeInfo>[
     tag: 'SATURN V LESSON',
     title: 'Saturn V Diagram',
     subtitle: 'Every stage and part, labelled in 3D.',
+  ),
+  ModeInfo(
+    mode: VoxelMode.explorer,
+    icon: Icons.rocket_launch_rounded,
+    tag: 'SATURN V LESSON',
+    title: 'Saturn V Launch',
+    subtitle: 'Explore the rocket, then launch it.',
   ),
 ];

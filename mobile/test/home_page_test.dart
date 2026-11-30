@@ -84,7 +84,7 @@ void main() {
     for (final mode in kModes) {
       await tester.tap(find.text(mode.title));
     }
-    expect(opened, VoxelMode.values);
+    expect(opened, [for (final m in kModes) m.mode]);
   });
 
   test('home copy uses no dashes as punctuation', () {
