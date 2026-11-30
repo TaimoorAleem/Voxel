@@ -15,7 +15,10 @@ class PipelineDiagram extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return DecoratedBox(
-      decoration: voxelPanelDecoration(radius: 14),
+      // IBM Carbon Blue 100 behind the pipeline.
+      decoration: voxelPanelDecoration(
+        radius: 14,
+      ).copyWith(color: const Color(0xFF001141)),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(10, 8, 12, 8),
         child: Column(

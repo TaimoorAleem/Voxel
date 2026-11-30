@@ -95,10 +95,10 @@ class _Intro extends StatelessWidget {
               'VOXEL',
               style: TextStyle(
                 color: kVoxelPrimary,
-                fontSize: 26,
+                fontSize: 40,
                 height: 1.0,
                 fontWeight: FontWeight.w900,
-                letterSpacing: 5,
+                letterSpacing: 8,
                 shadows: [
                   Shadow(
                     color: kVoxelPrimary.withValues(alpha: 0.55),
@@ -190,11 +190,12 @@ class _ModeCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: kVoxelPanel,
+      // IBM style clickable tile: blue tinted layer, blue edge, arrow button.
+      color: const Color(0xFF0F1D36),
       shape: _shape.copyWith(
         side: BorderSide(
-          color: kVoxelPrimary.withValues(alpha: highlighted ? 0.9 : 0.5),
-          width: highlighted ? 1.4 : 1,
+          color: kVoxelPrimary.withValues(alpha: highlighted ? 0.95 : 0.7),
+          width: highlighted ? 1.6 : 1.2,
         ),
       ),
       clipBehavior: Clip.antiAlias,
@@ -238,6 +239,21 @@ class _ModeCard extends StatelessWidget {
                               height: 1.15,
                               fontWeight: FontWeight.w800,
                             ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        // Open arrow, so the card reads as a button.
+                        Container(
+                          width: 30,
+                          height: 30,
+                          decoration: const BoxDecoration(
+                            color: kIbmBlue,
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(
+                            Icons.arrow_forward_rounded,
+                            color: Colors.white,
+                            size: 18,
                           ),
                         ),
                       ],
