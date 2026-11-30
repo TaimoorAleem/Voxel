@@ -37,14 +37,14 @@ const kModes = <ModeInfo>[
   ModeInfo(
     mode: VoxelMode.diagram,
     icon: Icons.schema_rounded,
-    tag: 'SATURN V LESSON',
+    tag: '',
     title: 'Saturn V Diagram',
     subtitle: 'Every stage and part, labelled in 3D.',
   ),
   ModeInfo(
     mode: VoxelMode.explorer,
     icon: Icons.rocket_launch_rounded,
-    tag: 'SATURN V LESSON',
+    tag: '',
     title: 'Saturn V Launch',
     subtitle: 'Explore the rocket, then launch it.',
   ),
