@@ -3,11 +3,10 @@ import 'package:flutter/material.dart';
 /// Copy shown on the home page. Written for a school audience; kept in one
 /// place so the wording is easy to review.
 
-const kVoxelTagline = 'Any lesson, in 3D, in your classroom.';
+const kVoxelTagline = '';
 
 const kVoxelDescription =
-    'Voxel turns any lesson topic into a 3D model you can place in your '
-    'classroom with augmented reality, together with six facts about it.';
+    'Voxel turns any lesson topic into a 3D model you can place in your classroom with Augmented Reality';
 
 enum VoxelMode { generator, explorer, diagram }
 
@@ -39,7 +38,7 @@ const kModes = <ModeInfo>[
     mode: VoxelMode.explorer,
     icon: Icons.rocket_launch_rounded,
     tag: 'SATURN V LESSON',
-    title: 'Saturn V Explorer',
+    title: 'Saturn V Launch',
     subtitle: 'Explore the rocket, then launch it.',
   ),
   ModeInfo(
