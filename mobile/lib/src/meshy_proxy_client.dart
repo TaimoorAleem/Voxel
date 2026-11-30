@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -48,13 +49,27 @@ class MeshyProxyConfiguration {
 }
 
 class MeshyProxyClient {
-  MeshyProxyClient({required Uri baseUri, HttpClient? httpClient})
-    : _baseUri = baseUri,
-      _httpClient = httpClient ?? HttpClient();
+  /// With [resolveBaseUri], every request first asks it for the server
+  /// address (the [ServerLocator] uses this to follow the discovered
+  /// server); otherwise all requests go to [baseUri].
+  /// [onConnectionError] hears about requests that could not reach the
+  /// server (refused, unreachable, timed out).
+  MeshyProxyClient({
+    required Uri baseUri,
+    HttpClient? httpClient,
+    Future<Uri> Function()? resolveBaseUri,
+    void Function(Uri baseUri, Object error)? onConnectionError,
+  }) : _baseUri = baseUri,
+       _resolveBaseUri = resolveBaseUri,
+       _onConnectionError = onConnectionError,
+       _httpClient = httpClient ?? HttpClient();
 
-  final Uri _baseUri;
+  Uri _baseUri;
+  final Future<Uri> Function()? _resolveBaseUri;
+  final void Function(Uri baseUri, Object error)? _onConnectionError;
   final HttpClient _httpClient;
 
+  /// The server address used by the latest request.
   Uri get baseUri => _baseUri;
 
   Future<MeshyGenerationJob> createJob(String prompt) async {
@@ -78,15 +93,17 @@ class MeshyProxyClient {
 
   /// Models saved on the proxy from earlier generations, newest first.
   Future<List<SavedModel>> listSavedModels() async {
+    final base = await _currentBaseUri();
     final response = await _sendJsonRequest(
       method: 'GET',
       pathSegments: const <String>['api', 'models'],
+      base: base,
     );
     final models = response['models'];
     if (models is! List) return const <SavedModel>[];
     return models
         .whereType<Map<String, dynamic>>()
-        .map((json) => SavedModel.fromJson(json, baseUri: _baseUri))
+        .map((json) => SavedModel.fromJson(json, baseUri: base))
         .whereType<SavedModel>()
         .toList(growable: false);
   }
@@ -99,23 +116,38 @@ class MeshyProxyClient {
     return MeshyGenerationJob.fromJson(response);
   }
 
+  Future<Uri> _currentBaseUri() async {
+    final resolve = _resolveBaseUri;
+    if (resolve != null) _baseUri = await resolve();
+    return _baseUri;
+  }
+
   Future<Map<String, dynamic>> _sendJsonRequest({
     required String method,
     required List<String> pathSegments,
     Map<String, Object?>? body,
+    Uri? base,
   }) async {
-    final request = await _httpClient
-        .openUrl(method, _buildUri(pathSegments))
-        .timeout(const Duration(seconds: 15));
-    request.headers.set(HttpHeaders.acceptHeader, 'application/json');
+    final baseUri = base ?? await _currentBaseUri();
+    final HttpClientResponse response;
+    final String responseBody;
+    try {
+      final request = await _httpClient
+          .openUrl(method, _buildUri(baseUri, pathSegments))
+          .timeout(const Duration(seconds: 15));
+      request.headers.set(HttpHeaders.acceptHeader, 'application/json');
 
-    if (body != null) {
-      request.headers.set(HttpHeaders.contentTypeHeader, 'application/json');
-      request.write(jsonEncode(body));
+      if (body != null) {
+        request.headers.set(HttpHeaders.contentTypeHeader, 'application/json');
+        request.write(jsonEncode(body));
+      }
+
+      response = await request.close().timeout(const Duration(seconds: 90));
+      responseBody = await response.transform(utf8.decoder).join();
+    } on Object catch (error) {
+      if (isConnectionError(error)) _onConnectionError?.call(baseUri, error);
+      rethrow;
     }
-
-    final response = await request.close().timeout(const Duration(seconds: 90));
-    final responseBody = await response.transform(utf8.decoder).join();
     Object? decodedBody;
     try {
       decodedBody = responseBody.isEmpty ? null : jsonDecode(responseBody);
@@ -135,13 +167,13 @@ class MeshyProxyClient {
     return decodedBody;
   }
 
-  Uri _buildUri(List<String> extraSegments) {
+  Uri _buildUri(Uri baseUri, List<String> extraSegments) {
     final joinedSegments = <String>[
-      ..._baseUri.pathSegments.where((segment) => segment.isNotEmpty),
+      ...baseUri.pathSegments.where((segment) => segment.isNotEmpty),
       ...extraSegments,
     ];
 
-    return _baseUri.replace(pathSegments: joinedSegments);
+    return baseUri.replace(pathSegments: joinedSegments);
   }
 
   String _extractErrorMessage(
@@ -158,6 +190,15 @@ class MeshyProxyClient {
     return 'The Voxel server returned HTTP ${response.statusCode}.';
   }
 }
+
+/// True for errors that mean the server could not be reached at all
+/// (refused, unreachable, dropped or timed out), as opposed to an error
+/// answer from a server that is up.
+bool isConnectionError(Object error) =>
+    error is SocketException ||
+    error is TimeoutException ||
+    error is HttpException ||
+    error is HandshakeException;
 
 enum MeshyJobStatus { submitting, previewing, refining, completed, error }
 
