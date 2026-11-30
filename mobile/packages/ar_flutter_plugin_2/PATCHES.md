@@ -91,3 +91,13 @@ overrides it.
 Diff against a pristine copy from the pub cache
 (`%LOCALAPPDATA%\Pub\Cache\hosted\pub.dev\ar_flutter_plugin_2-<version>\`) and
 re-apply the patches above by hand.
+
+## Voxel: alignBottom node data
+
+**File:** `android/.../ArView.kt`, `buildModelNode`
+
+A node created with `data: {'alignBottom': true}` is built with SceneView's
+`centerOrigin = Position(0, -1, 0)`, which moves the model origin to the bottom
+centre of its bounding box. Voxel's generated models use it so they rest on the
+detected plane; nodes without the flag keep their own origin (the Saturn V, its
+exhaust plume and the diagram cards rely on theirs).
