@@ -4,7 +4,7 @@ Context for continuing this work in Claude Code. Written at the end of a claude.
 
 ## Goal
 
-Taimoor demos Voxel live at his in person IBM Technical Engineering Seller (entry level) round 2 interview: **Mon Nov 30, 2026, 3 pm ET, 16 York Street, Toronto, 7th floor**. Format: a 5 to 10 minute live sales demo ("show, don't tell"), presenting as an employee of the company behind the product, pitching a prospective customer. IBM technology must be visible in the demo.
+Taimoor demos Voxel live at his in person IBM Technical Engineering Seller (entry level) round 2 interview: **Mon Nov 30**. Format: a 5 to 10 minute live sales demo ("show, don't tell"), presenting as an employee of the company behind the product, pitching a prospective customer. IBM technology must be visible in the demo.
 
 ## Decisions already made
 
