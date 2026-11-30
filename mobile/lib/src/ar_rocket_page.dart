@@ -127,41 +127,112 @@ const _kFlameInnerLength = 0.6;
 const _kFlameInnerWidthScale = 0.11;
 const _kFlameInnerApexAboveNozzle = 0.25;
 
-/// Ground smoke: a flattened smoke cone that billows out around the pad.
-const _kSmokeGrowSeconds = 3.0;
+/// Ground smoke: a flattened smoke cone that billows out around the pad from
+/// engine ignition until a few seconds after liftoff.
+const _kSmokeGrowSeconds = 9.0;
 const _kSmokeMaxWidthScale = 1.8; // 1.26 m across
 const _kSmokeMaxHeight = 0.3;
+
+/// Smoke trail: a smoke cone (apex up) hanging under the plume once the
+/// rocket is off the pad, up to this many metres long.
+const _kSmokeTrailMaxLength = 4.0;
+
+/// Engines light with the countdown and build to full plume over this time.
+const _kIgnitionRampSeconds = 1.5;
 
 /// Scale used to park effect nodes until they are needed. On Android this is
 /// also what the plugin's spawn time `scaleToUnits` sees, so they spawn
 /// invisible.
 const _kHiddenScale = 0.001;
 
-/// Rocket is out of view above this height (metres); the launch ends there.
-const _kGoneHeight = 30.0;
+/// Rocket is well out of view above this height (metres above the pad); the
+/// launch ends there.
+const _kGoneHeight = 15.0;
 
-const _kAscentInitialSpeedMps = 0.3;
-const _kAscentAccelerationMps2 = 1.4;
-const _kAscentMaxSpeedMps = 9.0;
+// ---------------------------------------------------------------------------
+// Ascent physics
+// ---------------------------------------------------------------------------
 
-/// Height of the rocket above the pad [t] seconds after liftoff. Starts slow,
-/// like the real Saturn V clearing its tower, then keeps accelerating; it
-/// reaches [_kGoneHeight] after roughly six seconds.
+/// Saturn V first stage at liftoff: five F-1s at sea level, liftoff mass and
+/// propellant flow. Thrust is constant and mass falls as propellant burns, so
+/// thrust to weight starts near 1.16 (net 1.6 m/s^2 up) and the net
+/// acceleration keeps rising: about 2.2 m/s^2 at T+11 s, 3.3 at T+30 s and
+/// 5.6 at T+60 s.
+const _kSaturnThrustN = 33.85e6;
+const _kSaturnLiftoffMassKg = 2.97e6;
+const _kSaturnMassFlowKgPerS = 12890.0;
+const _kGravity = 9.81;
+
+/// Height of the real Saturn V in metres.
+const kSaturnRealHeight = 110.6;
+
+/// Playback speed of the launch physics: 1.0 is real time.
+const kAscentTimeScale = 1.0;
+
+/// How the real climb maps onto the 1.8 m model.
+///  * false (default): heights are measured in rocket lengths, so the model
+///    moves the way launch footage of the real rocket looks on camera. It
+///    clears its own height about 11 s after liftoff (as the real one
+///    cleared its tower), visibly speeds up, and passes [_kGoneHeight]
+///    about 30 s after liftoff.
+///  * true: the real accelerations are applied directly in metres to the
+///    1.8 m model, which then clears its own height in about 1.5 s and is
+///    gone in about 4 s.
+const kAscentInPhysicalMetres = false;
+
+/// Net upward acceleration of the real Saturn V [t] seconds after liftoff.
 @visibleForTesting
-double saturnAscentHeight(double t) {
-  if (t <= 0) return 0;
-  const v0 = _kAscentInitialSpeedMps;
-  const a = _kAscentAccelerationMps2;
-  const vMax = _kAscentMaxSpeedMps;
-  const tCruise = (vMax - v0) / a;
-  if (t <= tCruise) return v0 * t + 0.5 * a * t * t;
-  const hCruise = v0 * tCruise + 0.5 * a * tCruise * tCruise;
-  return hCruise + vMax * (t - tCruise);
+double saturnNetAcceleration(double t) {
+  final mass = math.max(
+    _kSaturnLiftoffMassKg - _kSaturnMassFlowKgPerS * t,
+    _kSaturnLiftoffMassKg * 0.25,
+  );
+  return _kSaturnThrustN / mass - _kGravity;
 }
 
-/// True once the rocket has climbed out of view and the launch is over.
-@visibleForTesting
-bool saturnAscentFinished(double t) => saturnAscentHeight(t) >= _kGoneHeight;
+/// Integrates the Saturn V climb from liftoff. Feed it wall clock time
+/// deltas; it sub steps at a fixed rate, so the result does not depend on
+/// the frame rate.
+class SaturnAscent {
+  static const _step = 1 / 240;
+
+  /// Longest wall clock gap integrated at once (for example after the app
+  /// was paused), in seconds.
+  static const _maxDelta = 0.25;
+
+  double _time = 0;
+  double _velocity = 0;
+  double _realHeight = 0;
+
+  /// Physics time since liftoff, in seconds.
+  double get secondsSinceLiftoff => _time;
+
+  /// Height of the placed model above the pad, in metres.
+  double get height => kAscentInPhysicalMetres
+      ? _realHeight
+      : _realHeight * kRocketHeightMeters / kSaturnRealHeight;
+
+  /// True once the rocket is well out of view.
+  bool get finished => height >= _kGoneHeight;
+
+  void reset() {
+    _time = 0;
+    _velocity = 0;
+    _realHeight = 0;
+  }
+
+  void advance(double wallSeconds) {
+    var remaining =
+        wallSeconds.clamp(0.0, _maxDelta).toDouble() * kAscentTimeScale;
+    while (remaining > 1e-9) {
+      final dt = math.min(_step, remaining);
+      _velocity += saturnNetAcceleration(_time) * dt;
+      _realHeight += _velocity * dt;
+      _time += dt;
+      remaining -= dt;
+    }
+  }
+}
 
 /// Liftoff starts this long after the countdown begins even if the audio
 /// never reports completion (the countdown clip is about 2.8 s).
@@ -202,8 +273,11 @@ class _ARRocketPageState extends State<ARRocketPage>
   LaunchPhase _launchPhase = LaunchPhase.ready;
   double _countdownStartedAt = 0.0;
   double _launchElapsed = 0.0;
-  double _liftoffElapsed = 0.0;
+  double _lastTickElapsed = 0.0;
+  double _ignitionElapsed = -1.0;
   double _launchOffset = 0.0;
+  final SaturnAscent _ascent = SaturnAscent();
+  double _engineVolume = _engineBaseVolume;
   bool _countdownPlayed = false;
   bool _countdownCompleted = false;
   bool _liftoffTriggered = false;
@@ -211,6 +285,7 @@ class _ARRocketPageState extends State<ARRocketPage>
   ARNode? _cloudNode;
   bool _cloudVisible = false;
   ARNode? _smokeNode;
+  ARNode? _smokeTrailNode;
   final List<ARNode> _flameOuterNodes = <ARNode>[];
   final List<ARNode> _flameInnerNodes = <ARNode>[];
   bool _flamesVisible = false;
@@ -617,6 +692,8 @@ class _ARRocketPageState extends State<ARRocketPage>
 
   Future<void> _resetRocket() async {
     _stopLaunchTimer();
+    _ascent.reset();
+    _engineVolume = _engineBaseVolume;
     final objectManager = _objectManager;
     final anchorManager = _anchorManager;
     final rocketNode = _rocketNode;
@@ -647,12 +724,14 @@ class _ARRocketPageState extends State<ARRocketPage>
       _rocketAnchor = null;
       _cloudNode = null;
       _smokeNode = null;
+      _smokeTrailNode = null;
       _showPlacementUi = true;
       _cloudVisible = false;
       _flamesVisible = false;
       _launchPhase = LaunchPhase.ready;
       _launchElapsed = 0.0;
-      _liftoffElapsed = 0.0;
+      _lastTickElapsed = 0.0;
+      _ignitionElapsed = -1.0;
       _launchOffset = 0.0;
       _countdownPlayed = false;
       _countdownCompleted = false;
@@ -674,6 +753,7 @@ class _ARRocketPageState extends State<ARRocketPage>
     ..._flameOuterNodes,
     ..._flameInnerNodes,
     ?_smokeNode,
+    ?_smokeTrailNode,
     ?_cloudNode,
   ];
 
@@ -695,7 +775,9 @@ class _ARRocketPageState extends State<ARRocketPage>
     await _countdownPlayer.stop();
     await _enginePlayer.stop();
     _engineAudioRunning = false;
+    _engineVolume = _engineBaseVolume;
     await _enginePlayer.setVolume(_engineBaseVolume);
+    _ascent.reset();
     final rocket = _rocketNode;
     if (rocket != null) _setRocketHeight(rocket, 0.0);
     _hideEffects();
@@ -705,10 +787,12 @@ class _ARRocketPageState extends State<ARRocketPage>
 
   void _startLaunchSequence() {
     _stopLaunchTimer();
+    _ascent.reset();
     setState(() {
       _launchPhase = LaunchPhase.countdown;
       _launchElapsed = 0.0;
-      _liftoffElapsed = 0.0;
+      _lastTickElapsed = 0.0;
+      _ignitionElapsed = -1.0;
       _launchOffset = 0.0;
       _countdownPlayed = false;
       _countdownCompleted = false;
@@ -724,18 +808,29 @@ class _ARRocketPageState extends State<ARRocketPage>
     );
   }
 
+  /// One animation step. Everything is driven by the wall clock (the
+  /// [_launchClock] stopwatch), so dropped or late timer ticks do not change
+  /// the launch's speed.
   void _tickLaunch() {
     if (!mounted) return;
     _launchElapsed = _launchClock.elapsedMicroseconds / 1e6;
+    final dt = _launchElapsed - _lastTickElapsed;
+    _lastTickElapsed = _launchElapsed;
 
     if (!_countdownPlayed && _launchElapsed >= _kIdleBeforeCountdownSeconds) {
       _countdownPlayed = true;
       _countdownStartedAt = _launchElapsed;
       setState(() {
-        _message = '3... 2... 1...';
+        _message = '3... 2... 1... Ignition.';
       });
       unawaited(_playCountdownAudio());
+      // The F-1s light with the countdown and hold the rocket on the pad.
+      _ignitionElapsed = _launchElapsed;
+      _flamesVisible = true;
     }
+
+    if (_flamesVisible) _updateFlameTransforms(_launchOffset);
+    if (_ignitionElapsed >= 0) _updateSmoke(_launchElapsed - _ignitionElapsed);
 
     if (_launchPhase == LaunchPhase.countdown) {
       // Do not depend on the audio callback alone: lift off anyway.
@@ -750,21 +845,22 @@ class _ARRocketPageState extends State<ARRocketPage>
 
     if (_launchPhase != LaunchPhase.lifting) return;
 
-    final liftElapsed = _launchElapsed - _liftoffElapsed;
-    _launchOffset = saturnAscentHeight(liftElapsed);
+    _ascent.advance(dt);
+    _launchOffset = _ascent.height;
 
     final rocket = _rocketNode;
     if (rocket != null) _setRocketHeight(rocket, _launchOffset);
-    if (_flamesVisible) _updateFlameTransforms(_launchOffset);
-    _updateSmoke(liftElapsed);
+    _updateSmokeTrail(_launchOffset);
+    _updateEngineVolume(_launchOffset);
 
     if (!_cloudVisible && _launchOffset >= _kCloudShowOffset) {
       _showCloudLayer();
     }
 
-    if (saturnAscentFinished(liftElapsed)) {
+    if (_ascent.finished) {
       _stopLaunchTimer();
       _hideFlames();
+      _smokeTrailNode?.transform = _hiddenTransform;
       unawaited(_enginePlayer.stop());
       _engineAudioRunning = false;
       setState(() {
@@ -781,7 +877,7 @@ class _ARRocketPageState extends State<ARRocketPage>
     if (!_countdownPlayed || !_countdownCompleted) return;
 
     _liftoffTriggered = true;
-    _liftoffElapsed = _launchElapsed;
+    _ascent.reset();
 
     setState(() {
       _launchPhase = LaunchPhase.lifting;
@@ -790,7 +886,7 @@ class _ARRocketPageState extends State<ARRocketPage>
 
     if (!_engineStarted) {
       _engineStarted = true;
-      _showFlames();
+      _flamesVisible = true;
       unawaited(_startEngineAudio());
     }
   }
@@ -804,7 +900,8 @@ class _ARRocketPageState extends State<ARRocketPage>
   }
 
   /// Adds the exhaust plumes (outer and inner cone per F-1 engine), the
-  /// ground smoke and the cloud layer, all parked invisible at the pad.
+  /// ground smoke, the smoke trail and the cloud layer, all parked invisible
+  /// at the pad.
   Future<void> _addEffectNodes(ARPlaneAnchor anchor) async {
     final om = _objectManager;
     if (om == null) return;
@@ -812,6 +909,7 @@ class _ARRocketPageState extends State<ARRocketPage>
     _flameOuterNodes.clear();
     _flameInnerNodes.clear();
     _smokeNode = null;
+    _smokeTrailNode = null;
     _cloudNode = null;
 
     Future<ARNode?> add(String uri) async {
@@ -830,16 +928,18 @@ class _ARRocketPageState extends State<ARRocketPage>
       }
     }
     _smokeNode = await add(_smokeModelAssetPath);
+    _smokeTrailNode = await add(_smokeModelAssetPath);
     _cloudNode = await add(_cloudModelAssetPath);
 
-    // A launch that started while these were loading picks them up now.
-    if (_flamesVisible) _updateFlameTransforms(_launchOffset);
+    // A launch that started while these were loading picks them up on its
+    // next tick; only the cloud needs placing here.
     if (_cloudVisible) _showCloudLayer();
   }
 
   void _hideEffects() {
     _hideFlames();
     _smokeNode?.transform = _hiddenTransform;
+    _smokeTrailNode?.transform = _hiddenTransform;
     _cloudNode?.transform = _hiddenTransform;
     _cloudVisible = false;
   }
@@ -851,9 +951,11 @@ class _ARRocketPageState extends State<ARRocketPage>
     }
   }
 
-  void _showFlames() {
-    _flamesVisible = true;
-    _updateFlameTransforms(_launchOffset);
+  /// Plume length factor while the engines build up thrust after ignition.
+  double get _ignitionRamp {
+    if (_ignitionElapsed < 0) return 1.0;
+    final t = (_launchElapsed - _ignitionElapsed) / _kIgnitionRampSeconds;
+    return (0.25 + 0.75 * t).clamp(0.25, 1.0).toDouble();
   }
 
   /// Positions a flame cone (apex up) so its apex sits [apexAboveNozzle]
@@ -872,7 +974,7 @@ class _ARRocketPageState extends State<ARRocketPage>
     // show through the floor: on the pad it splashes short and wide, and it
     // stretches to full length as the rocket climbs.
     final flickered = math.min(
-      length * (0.9 + 0.2 * _flicker.nextDouble()),
+      length * _ignitionRamp * (0.9 + 0.2 * _flicker.nextDouble()),
       math.max(apexY, 0.02),
     );
     return _nodeTransform(
@@ -902,18 +1004,50 @@ class _ARRocketPageState extends State<ARRocketPage>
     }
   }
 
-  /// Ground smoke billows out around the pad over the first seconds.
-  void _updateSmoke(double liftElapsed) {
+  /// Ground smoke billows out around the pad from ignition onwards.
+  void _updateSmoke(double sinceIgnition) {
     final smoke = _smokeNode;
-    if (smoke == null || liftElapsed > _kSmokeGrowSeconds + 0.1) return;
-    final t = (liftElapsed / _kSmokeGrowSeconds).clamp(0.0, 1.0);
+    if (smoke == null || sinceIgnition > _kSmokeGrowSeconds + 0.1) return;
+    final t = (sinceIgnition / _kSmokeGrowSeconds).clamp(0.0, 1.0);
     final grow = 1 - (1 - t) * (1 - t);
-    final width = _kSmokeMaxWidthScale * (0.2 + 0.8 * grow);
-    final height = _kSmokeMaxHeight * (0.3 + 0.7 * grow);
+    final width = _kSmokeMaxWidthScale * (0.15 + 0.85 * grow);
+    final height = _kSmokeMaxHeight * (0.2 + 0.8 * grow);
     smoke.transform = _nodeTransform(
       Vector3.zero(),
       Vector3(width, height, width),
     );
+  }
+
+  /// Smoke column hanging from the end of the plume towards the pad, so the
+  /// exhaust stays attached to the rocket for the whole climb.
+  void _updateSmokeTrail(double rocketY) {
+    final trail = _smokeTrailNode;
+    if (trail == null) return;
+    final plumeEnd =
+        rocketY +
+        _kNozzleExitModelY * kRocketModelScale +
+        _kFlameOuterApexAboveNozzle -
+        _kFlameOuterLength * 0.9;
+    if (plumeEnd <= 0.05) {
+      trail.transform = _hiddenTransform;
+      return;
+    }
+    final length = math.min(plumeEnd, _kSmokeTrailMaxLength);
+    final width = 0.3 + 0.12 * length; // cone base 0.21 to 0.55 m wide
+    trail.transform = _nodeTransform(
+      Vector3(0.0, plumeEnd - length, 0.0),
+      Vector3(width, length, width),
+    );
+  }
+
+  /// The roar fades as the rocket climbs away from the camera.
+  void _updateEngineVolume(double rocketY) {
+    final target =
+        _engineBaseVolume *
+        (1 - 0.7 * (rocketY / _kGoneHeight).clamp(0.0, 1.0));
+    if ((target - _engineVolume).abs() < 0.03) return;
+    _engineVolume = target;
+    if (_engineAudioRunning) unawaited(_enginePlayer.setVolume(target));
   }
 
   Future<void> _playCountdownAudio() async {
@@ -934,7 +1068,10 @@ class _ARRocketPageState extends State<ARRocketPage>
       return;
     }
     _engineAudioRunning = true;
+    _engineVolume = _engineBaseVolume;
     try {
+      // The clip is a few seconds long; looping keeps the roar going for
+      // the whole climb.
       await _enginePlayer.setReleaseMode(ReleaseMode.loop);
       await _enginePlayer.setVolume(_engineBaseVolume);
       await _enginePlayer.play(

@@ -11,7 +11,8 @@ import 'package:vector_math/vector_math_64.dart' hide Colors;
 /// World space height of a glTF scene: accessor bounds run through every
 /// node matrix on the way down from the scene roots.
 double _gltfSceneHeight(String path) {
-  final gltf = jsonDecode(File(path).readAsStringSync()) as Map<String, dynamic>;
+  final gltf =
+      jsonDecode(File(path).readAsStringSync()) as Map<String, dynamic>;
   final nodes = (gltf['nodes'] as List).cast<Map<String, dynamic>>();
   final meshes = (gltf['meshes'] as List).cast<Map<String, dynamic>>();
   final accessors = (gltf['accessors'] as List).cast<Map<String, dynamic>>();
@@ -71,9 +72,9 @@ void main() {
     // silently missing.
     final pubspec = File('pubspec.yaml').readAsStringSync();
     for (final name in ['flame_cone', 'flame_inner', 'smoke_plume', 'cloud']) {
-      final gltf = jsonDecode(
-        File('assets/models/$name.gltf').readAsStringSync(),
-      ) as Map<String, dynamic>;
+      final gltf =
+          jsonDecode(File('assets/models/$name.gltf').readAsStringSync())
+              as Map<String, dynamic>;
       for (final buffer in (gltf['buffers'] as List).cast<Map>()) {
         final uri = buffer['uri'] as String;
         expect(uri, isNot(startsWith('data:')), reason: name);
@@ -88,19 +89,57 @@ void main() {
     expect(kRocketHeightMeters, inInclusiveRange(1.6, 2.0));
   });
 
-  test('ascent starts slow, keeps climbing and leaves the view', () {
-    expect(saturnAscentHeight(0), 0);
-    // Clears its own height within about two seconds, not instantly.
-    expect(saturnAscentHeight(0.5), lessThan(0.5));
-    expect(saturnAscentHeight(2.0), greaterThan(kRocketHeightMeters));
+  test('Saturn V net acceleration starts near 1.6 m/s2 and keeps rising', () {
+    expect(saturnNetAcceleration(0), closeTo(1.6, 0.1));
+    expect(saturnNetAcceleration(30), greaterThan(saturnNetAcceleration(10)));
+    expect(
+      saturnNetAcceleration(60),
+      greaterThan(2 * saturnNetAcceleration(0)),
+    );
+  });
+
+  /// Runs the ascent at [fps] and returns (time when it clears its own
+  /// height, time when it is gone).
+  (double, double) flyAt(double fps) {
+    final ascent = SaturnAscent();
+    final dt = 1 / fps;
+    var t = 0.0;
+    double? clearsOwnHeight;
     var previous = 0.0;
-    for (var t = 0.1; t < 10; t += 0.1) {
-      final h = saturnAscentHeight(t);
-      expect(h, greaterThan(previous));
-      previous = h;
+    while (!ascent.finished && t < 120) {
+      ascent.advance(dt);
+      t += dt;
+      expect(ascent.height, greaterThanOrEqualTo(previous));
+      previous = ascent.height;
+      if (clearsOwnHeight == null && ascent.height >= kRocketHeightMeters) {
+        clearsOwnHeight = t;
+      }
     }
-    expect(saturnAscentFinished(3), isFalse);
-    expect(saturnAscentFinished(8), isTrue);
+    return (clearsOwnHeight ?? double.infinity, t);
+  }
+
+  test('footage timed ascent clears its height at ~11 s, gone by ~30 s', () {
+    final (clears, gone) = flyAt(30);
+    expect(clears, inInclusiveRange(10.0, 12.5));
+    expect(gone, inInclusiveRange(25.0, 35.0));
+  });
+
+  test('ascent does not depend on the frame rate', () {
+    final (clears30, gone30) = flyAt(30);
+    final (clears60, gone60) = flyAt(60);
+    final (clears12, gone12) = flyAt(12);
+    expect(clears60, closeTo(clears30, 0.1));
+    expect(clears12, closeTo(clears30, 0.1));
+    expect(gone60, closeTo(gone30, 0.1));
+    expect(gone12, closeTo(gone30, 0.1));
+  });
+
+  test('ascent reset puts the rocket back on the pad', () {
+    final ascent = SaturnAscent()..advance(0.25);
+    expect(ascent.height, greaterThan(0));
+    ascent.reset();
+    expect(ascent.height, 0);
+    expect(ascent.secondsSinceLiftoff, 0);
   });
 
   testWidgets('part detail sheet fits a landscape phone and offers watsonx', (
