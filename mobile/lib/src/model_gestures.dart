@@ -242,5 +242,62 @@ class HandOverlayPainter extends CustomPainter {
       !identical(oldDelegate.hands, hands);
 }
 
+/// Bones between MediaPipe's 21 hand landmarks (wrist 0, thumb 1 to 4, index
+/// 5 to 8, middle 9 to 12, ring 13 to 16, pinky 17 to 20).
+const List<(int, int)> kHandConnections = <(int, int)>[
+  (0, 1), (1, 2), (2, 3), (3, 4), // thumb
+  (0, 5), (5, 6), (6, 7), (7, 8), // index
+  (5, 9), (9, 10), (10, 11), (11, 12), // middle
+  (9, 13), (13, 14), (14, 15), (15, 16), // ring
+  (13, 17), (0, 17), (17, 18), (18, 19), (19, 20), // pinky and palm
+];
+
+/// Draws a skeleton over each tracked hand: bones between the 21 landmarks
+/// and a dot on every joint, with the thumb and index tips highlighted
+/// because they make the pinch. Landmarks are view normalized (0..1); joints
+/// the detector could not place are negative and skipped.
+class HandSkeletonPainter extends CustomPainter {
+  HandSkeletonPainter(this.hands);
+
+  /// One list of 21 landmarks per hand.
+  final List<List<Offset>> hands;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final bone = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3
+      ..strokeCap = StrokeCap.round
+      ..color = kVoxelPrimary.withValues(alpha: 0.85);
+    final joint = Paint()..color = Colors.white.withValues(alpha: 0.95);
+    final tip = Paint()..color = kVoxelLight;
+
+    for (final landmarks in hands) {
+      if (landmarks.length < 21) continue;
+      Offset? at(int i) {
+        final p = landmarks[i];
+        if (p.dx < 0 || p.dy < 0) return null;
+        return Offset(p.dx * size.width, p.dy * size.height);
+      }
+
+      for (final (a, b) in kHandConnections) {
+        final pa = at(a);
+        final pb = at(b);
+        if (pa != null && pb != null) canvas.drawLine(pa, pb, bone);
+      }
+      for (var i = 0; i < 21; i++) {
+        final p = at(i);
+        if (p == null) continue;
+        final isPinchTip = i == 4 || i == 8;
+        canvas.drawCircle(p, isPinchTip ? 5 : 3.5, isPinchTip ? tip : joint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(HandSkeletonPainter oldDelegate) =>
+      !identical(oldDelegate.hands, hands);
+}
+
 /// Where camera hand tracking is for a page.
 enum HandTrackingStatus { off, starting, on, unavailable }

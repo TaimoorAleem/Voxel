@@ -1,10 +1,38 @@
 import 'dart:async';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:genai/src/hand_gesture_interpreter.dart';
 import 'package:genai/src/model_gestures.dart';
 
 void main() {
+  group('HandSkeletonPainter', () {
+    test('bones join valid landmarks and cover all 21 joints', () {
+      final used = <int>{};
+      for (final (a, b) in kHandConnections) {
+        expect(a, inInclusiveRange(0, 20));
+        expect(b, inInclusiveRange(0, 20));
+        used..add(a)..add(b);
+      }
+      expect(used.length, 21);
+    });
+
+    testWidgets('paints hands, skipping unresolved joints', (tester) async {
+      final hand = List<Offset>.generate(
+        21,
+        (i) => Offset(0.3 + 0.01 * i, 0.4 + 0.01 * i),
+      );
+      hand[12] = const Offset(-1, -1);
+      await tester.pumpWidget(
+        CustomPaint(
+          painter: HandSkeletonPainter(<List<Offset>>[hand, const <Offset>[]]),
+          size: const Size(400, 200),
+        ),
+      );
+      expect(tester.takeException(), isNull);
+    });
+  });
+
   group('ModelManipulator', () {
     late List<(Offset, Offset)> drags;
     late List<double> scales;

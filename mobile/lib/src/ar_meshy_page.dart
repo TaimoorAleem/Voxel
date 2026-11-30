@@ -122,6 +122,8 @@ class _ARMeshyPageState extends State<ARMeshyPage> with WidgetsBindingObserver {
   );
   final ValueNotifier<List<HandIndicator>> _handIndicators =
       ValueNotifier<List<HandIndicator>>(const <HandIndicator>[]);
+  final ValueNotifier<List<List<Offset>>> _handSkeletons =
+      ValueNotifier<List<List<Offset>>>(const <List<Offset>>[]);
   ModelManipulator? _manipulator;
 
   /// The presenter's choice; tracking only runs while a model is placed.
@@ -237,6 +239,7 @@ class _ARMeshyPageState extends State<ARMeshyPage> with WidgetsBindingObserver {
     _handToken++;
     _sessionManager?.onHandGesture = null;
     _handIndicators.dispose();
+    _handSkeletons.dispose();
     _promptController
       ..removeListener(_handlePromptChanged)
       ..dispose();
@@ -876,6 +879,7 @@ class _ARMeshyPageState extends State<ARMeshyPage> with WidgetsBindingObserver {
         _handStatus == HandTrackingStatus.starting;
     if (!mounted) return;
     _handIndicators.value = const <HandIndicator>[];
+    _handSkeletons.value = const <List<Offset>>[];
     if (_handStatus != HandTrackingStatus.off) {
       setState(() => _handStatus = HandTrackingStatus.off);
     }
@@ -887,6 +891,10 @@ class _ARMeshyPageState extends State<ARMeshyPage> with WidgetsBindingObserver {
     final commands = _handInterpreter.ingest(frame);
     _manipulator?.applyHandCommands(commands);
     _handIndicators.value = _handInterpreter.indicators;
+    _handSkeletons.value = <List<Offset>>[
+      for (final hand in frame.hands)
+        if (hand.landmarks.length >= 21) hand.landmarks,
+    ];
   }
 
   void _toggleHandControl() {
@@ -1040,12 +1048,24 @@ class _ARMeshyPageState extends State<ARMeshyPage> with WidgetsBindingObserver {
             ),
           if (hasPlacedModel)
             IgnorePointer(
-              child: ValueListenableBuilder<List<HandIndicator>>(
-                valueListenable: _handIndicators,
-                builder: (context, hands, _) => CustomPaint(
-                  painter: HandOverlayPainter(hands),
-                  size: Size.infinite,
-                ),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  ValueListenableBuilder<List<List<Offset>>>(
+                    valueListenable: _handSkeletons,
+                    builder: (context, skeletons, _) => CustomPaint(
+                      painter: HandSkeletonPainter(skeletons),
+                      size: Size.infinite,
+                    ),
+                  ),
+                  ValueListenableBuilder<List<HandIndicator>>(
+                    valueListenable: _handIndicators,
+                    builder: (context, hands, _) => CustomPaint(
+                      painter: HandOverlayPainter(hands),
+                      size: Size.infinite,
+                    ),
+                  ),
+                ],
               ),
             ),
           SafeArea(
