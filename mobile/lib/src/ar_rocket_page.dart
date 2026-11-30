@@ -37,17 +37,37 @@ const _smokeModelAssetPath = 'assets/models/smoke_plume.gltf';
 
 /// The plugin's iOS side shrinks GLTF children by 0.01; Android does not.
 const _iosPluginModelScaleCompensation = 100.0;
-double get _platformScale =>
-    Platform.isIOS ? _iosPluginModelScaleCompensation : 1.0;
 
-// How the vendored ar_flutter_plugin_2 0.0.3 sizes models on Android:
-//  * At spawn it ignores the node's matrix except matrix[0], which it passes
-//    to SceneView as `scaleToUnits`: the model's largest dimension is fitted
-//    to that many metres. Position and rotation are dropped.
-//  * Every later `transformationChanged` applies the matrix's raw scale (and
-//    position) to the node, i.e. in the model's own glTF units.
-// So every node below is spawned, then immediately given its real transform,
-// and all scales sent afterwards are raw multipliers of the glTF units.
+// Model sizing. All sizes on this page are worked out as "raw" multipliers
+// of each glTF's own units (metres for these assets), then converted to what
+// the plugin expects by [_pluginScale]:
+//  * iOS applies the matrix natively with a 0.01 factor on GLTF children.
+//  * Android with Patches 4 and 7 (see the plugin's PATCHES.md) normalises
+//    every model to 1 m on its largest dimension at load and applies the full
+//    matrix at spawn and on every update, so a scale value is the rendered
+//    size in metres of the model's largest dimension.
+//  * The unpatched Android plugin (0.0.3) ignores the spawn matrix except
+//    matrix[0] (used as metres for the largest dimension), applies later
+//    updates as raw glTF scale, and drops every update unless rotation or
+//    pan handling is on.
+
+/// True for the patched Android plugin (Patches 4 and 7). Set to false only
+/// to run against the unpatched 0.0.3 plugin.
+const _kAndroidPluginNormalizesScale = true;
+
+/// Converts a raw multiplier of a model's glTF units into the scale value
+/// the plugin expects. [modelExtent] is the model's largest dimension in
+/// glTF units.
+Vector3 _pluginScale(Vector3 raw, double modelExtent) {
+  if (Platform.isIOS) return raw * _iosPluginModelScaleCompensation;
+  if (_kAndroidPluginNormalizesScale) return raw * modelExtent;
+  return raw;
+}
+
+/// Largest dimension of the effect models in glTF units: the flame and smoke
+/// cones are 0.7 x 1 x 0.7, the cloud quad is 3 x 3.
+const _kConeModelExtent = 1.0;
+const _kCloudModelExtent = 3.0;
 
 /// Saturn V scene.gltf height in its own units (metres). Its world space
 /// bounds, after the Sketchfab node matrices, run from y = 0.069 (F-1 nozzle
@@ -215,13 +235,22 @@ class _ARRocketPageState extends State<ARRocketPage>
   bool _engineAudioRunning = false;
   static const _engineBaseVolume = 0.88;
 
-  /// Raw model scale for the rocket (see the notes on plugin sizing above).
-  Vector3 get _rocketScale => Vector3.all(kRocketModelScale * _platformScale);
+  /// Rocket scale as sent to the plugin: 1.8 m on patched Android.
+  Vector3 get _rocketScale =>
+      _pluginScale(Vector3.all(kRocketModelScale), kSaturnModelHeight);
 
-  /// Builds a node transform with no rotation. Scales are raw multipliers of
-  /// the glTF units; [_platformScale] is applied here.
-  static Matrix4 _nodeTransform(Vector3 position, Vector3 scale) =>
-      Matrix4.compose(position, Quaternion.identity(), scale * _platformScale);
+  /// Builds a node transform with no rotation (the plugin's Android rotation
+  /// conversion treats radians as degrees, so rotations are avoided). [raw]
+  /// is a multiplier of the glTF units; positions are metres from the anchor.
+  static Matrix4 _nodeTransform(
+    Vector3 position,
+    Vector3 raw, {
+    double modelExtent = _kConeModelExtent,
+  }) => Matrix4.compose(
+    position,
+    Quaternion.identity(),
+    _pluginScale(raw, modelExtent),
+  );
 
   static Matrix4 get _hiddenTransform =>
       _nodeTransform(Vector3(0.0, 0.3, 0.0), Vector3.all(_kHiddenScale));
@@ -376,12 +405,11 @@ class _ARRocketPageState extends State<ARRocketPage>
         showWorldOrigin: false,
         handleTaps: true,
         handlePans: false,
-        // Must stay true: the plugin's Android side drops every Dart node
-        // transform update (ArView.kt handleTransformNode) unless pans or
-        // rotation handling is on, which froze the rocket on the pad at
-        // liftoff. Rotation only adds a two finger twist; pans would let a
-        // drag move the rocket, so they stay off.
-        handleRotation: true,
+        // The unpatched Android plugin drops every Dart node transform
+        // update (ArView.kt handleTransformNode) unless pans or rotation
+        // handling is on, which froze the rocket on the pad at liftoff.
+        // Patch 4 removes that gate, so this is only needed without it.
+        handleRotation: !_kAndroidPluginNormalizesScale,
       );
       objectManager.onInitialize();
 
@@ -472,8 +500,8 @@ class _ARRocketPageState extends State<ARRocketPage>
         return;
       }
 
-      // Spawn at the target height: on Android the plugin fits the model's
-      // largest dimension (its height) to matrix[0] metres at spawn.
+      // Spawn at the target height. On Android both plugin versions read the
+      // spawn scale as metres for the model's largest dimension (its height).
       final node = ARNode(
         type: NodeType.localGLTF2,
         uri: _rocketModelAssetPath,
@@ -492,8 +520,9 @@ class _ARRocketPageState extends State<ARRocketPage>
         );
         return;
       }
-      // Then pin the exact raw scale, so the launch updates (which apply raw
-      // scale) keep the same 1.8 m size.
+      // Pin the scale the launch updates will send. With the patched plugin
+      // this equals the spawn transform and is a no op; the unpatched one
+      // applies raw scale on updates and needs it.
       _setRocketHeight(node, 0.0);
 
       setState(() {
@@ -922,6 +951,7 @@ class _ARRocketPageState extends State<ARRocketPage>
     _cloudNode?.transform = _nodeTransform(
       Vector3(0.0, _kCloudLayerHeight, 0.0),
       Vector3.all(_kCloudModelScale),
+      modelExtent: _kCloudModelExtent,
     );
   }
 
