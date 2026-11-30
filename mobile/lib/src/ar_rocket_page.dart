@@ -343,12 +343,21 @@ class _ARRocketPageState extends State<ARRocketPage>
   // -------------------------------------------------------------------------
 
   Future<void> _ensureCameraPermission({bool requestIfNeeded = true}) async {
-    _setOverlayState(
-      ARPlacementState.checkingPermission,
-      requestIfNeeded
-          ? 'Checking camera permission...'
-          : 'Refreshing camera permission...',
-    );
+    // A resume while the AR session is already running (a screenshot, the
+    // notification shade, a call) only re-checks the permission quietly, so
+    // the launch status card keeps its message unless access was revoked.
+    final quiet =
+        !requestIfNeeded &&
+        _isCameraPermissionGranted &&
+        _hasInitializedSession;
+    if (!quiet) {
+      _setOverlayState(
+        ARPlacementState.checkingPermission,
+        requestIfNeeded
+            ? 'Checking camera permission...'
+            : 'Refreshing camera permission...',
+      );
+    }
 
     try {
       var status = await Permission.camera.status;
