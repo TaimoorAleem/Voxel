@@ -8,3 +8,6 @@
 -dontwarn javax.lang.model.**
 -dontwarn autovalue.shaded.**
 -dontwarn com.google.auto.value.**
+# Profiler and graph template protos are referenced by MediaPipe's Java API but
+# not shipped in tasks-vision; the hand landmarker never uses them.
+-dontwarn com.google.mediapipe.proto.**
