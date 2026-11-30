@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import 'src/home/home_page.dart';
 import 'src/home/title_screen.dart';
+import 'src/server_locator.dart';
 import 'src/voxel_ui.dart';
 
 // ---------------------------------------------------------------------------
@@ -19,6 +20,8 @@ Future<void> main() async {
     DeviceOrientation.landscapeLeft,
     DeviceOrientation.landscapeRight,
   ]);
+  // Finds the Voxel server on the network in the background.
+  ServerLocator.instance.start();
   runApp(const GenaiApp());
 }
 

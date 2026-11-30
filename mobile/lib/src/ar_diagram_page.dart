@@ -20,6 +20,7 @@ import 'package:vector_math/vector_math_64.dart' hide Colors;
 import 'package:genai/rocket_parts.dart';
 import 'ar_rocket_page.dart' show PartDetailSheet, RocketPartsSheet;
 import 'meshy_proxy_client.dart';
+import 'server_locator.dart';
 import 'voxel_ui.dart';
 
 // ---------------------------------------------------------------------------
@@ -503,8 +504,7 @@ class _ARDiagramPageState extends State<ARDiagramPage>
     return found.isEmpty ? null : found.reduce(math.max);
   }
 
-  MeshyProxyClient? get _client =>
-      MeshyProxyConfiguration.fromEnvironment().client;
+  MeshyProxyClient? get _client => ServerLocator.instance.client;
 
   void _showInstrumentUnit() {
     final part = kRocketParts.firstWhere((p) => p.id == 'instrument_unit');

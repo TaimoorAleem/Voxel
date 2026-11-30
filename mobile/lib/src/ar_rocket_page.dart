@@ -20,6 +20,7 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:vector_math/vector_math_64.dart' hide Colors;
 
 import 'meshy_proxy_client.dart';
+import 'server_locator.dart';
 import 'voxel_ui.dart';
 
 const _backgroundColor = kVoxelBackground;
@@ -652,10 +653,8 @@ class _ARRocketPageState extends State<ARRocketPage>
       backgroundColor: Colors.transparent,
       barrierColor: Colors.black26,
       constraints: const BoxConstraints(maxWidth: 520),
-      builder: (_) => PartDetailSheet(
-        part: part,
-        client: MeshyProxyConfiguration.fromEnvironment().client,
-      ),
+      builder: (_) =>
+          PartDetailSheet(part: part, client: ServerLocator.instance.client),
     );
   }
 

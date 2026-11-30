@@ -147,6 +147,60 @@ void main() {
     expect(kOfflineLibraryNote.contains(' - '), isFalse);
   });
 
+  testWidgets('library shows the server status line', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      _host(
+        const ModelLibraryPanel(
+          models: <SavedModel>[],
+          serverStatus: 'Connected to 10.19.34.86',
+          serverConnected: true,
+        ),
+      ),
+    );
+    expect(find.text('Connected to 10.19.34.86'), findsOneWidget);
+    expect(find.byIcon(Icons.wifi_rounded), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(
+      _host(
+        const ModelLibraryPanel(
+          models: <SavedModel>[],
+          error: "Can't find the Voxel server on this network.",
+          serverStatus: 'Looking for the Voxel server...',
+        ),
+      ),
+    );
+    expect(find.text('Looking for the Voxel server...'), findsOneWidget);
+    expect(find.byIcon(Icons.wifi_find_rounded), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('offline note replaces the status line', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      _host(
+        const ModelLibraryPanel(
+          models: <SavedModel>[
+            SavedModel(
+              id: 'p1',
+              prompt: 'a red panda',
+              glbUrl: 'http://10.19.34.86:8080/models/p1.glb',
+              localFileUri: 'file:///data/voxel_models/p1.glb',
+            ),
+          ],
+          error: "Can't find the Voxel server on this network.",
+          serverStatus: 'Looking for the Voxel server...',
+        ),
+      ),
+    );
+    expect(find.text(kOfflineLibraryNote), findsOneWidget);
+    expect(find.text('Looking for the Voxel server...'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('facts panel shows watsonx badge and facts', (
     WidgetTester tester,
   ) async {

@@ -20,6 +20,7 @@ import 'hand_gesture_interpreter.dart';
 import 'meshy_proxy_client.dart';
 import 'model_cache.dart';
 import 'model_gestures.dart';
+import 'server_locator.dart';
 import 'voxel_ui.dart';
 
 const _jobPollInterval = Duration(seconds: 3);
@@ -86,8 +87,9 @@ class ARMeshyPage extends StatefulWidget {
 
 class _ARMeshyPageState extends State<ARMeshyPage> with WidgetsBindingObserver {
   final TextEditingController _promptController = TextEditingController();
-  late final MeshyProxyConfiguration _proxyConfiguration =
-      MeshyProxyConfiguration.fromEnvironment();
+
+  /// Finds the Voxel server and owns its address for the whole app.
+  final ServerLocator _locator = ServerLocator.instance;
 
   ARSessionManager? _sessionManager;
   ARObjectManager? _objectManager;
@@ -117,6 +119,9 @@ class _ARMeshyPageState extends State<ARMeshyPage> with WidgetsBindingObserver {
   String? _libraryError;
   int _libraryToken = 0;
 
+  /// Server the library list came from, to reload it when that changes.
+  Uri? _libraryServer;
+
   /// Phone copies of the saved models, for when the server is down.
   final ModelCache _modelCache = ModelCache.instance;
 
@@ -137,7 +142,9 @@ class _ARMeshyPageState extends State<ARMeshyPage> with WidgetsBindingObserver {
   HandTrackingStatus _handStatus = HandTrackingStatus.off;
   int _handToken = 0;
 
-  MeshyProxyClient? get _meshyClient => _proxyConfiguration.client;
+  /// Follows the located server. Null only if MESHY_PROXY_BASE_URL is
+  /// invalid.
+  MeshyProxyClient? get _meshyClient => _locator.client;
 
   bool get _isGenerating =>
       _generationStage == MeshyGenerationStage.submitting ||
@@ -157,10 +164,11 @@ class _ARMeshyPageState extends State<ARMeshyPage> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _promptController.addListener(_handlePromptChanged);
+    _locator.server.addListener(_handleServerChanged);
 
     if (_meshyClient == null) {
       _generationStage = MeshyGenerationStage.missingProxyConfig;
-      _generationErrorMessage = _proxyConfiguration.error;
+      _generationErrorMessage = _locator.configurationError;
     } else {
       _restoreSession();
       _libraryLoading = true;
@@ -181,6 +189,17 @@ class _ARMeshyPageState extends State<ARMeshyPage> with WidgetsBindingObserver {
       _generationStage = _mapJobStatusToGenerationStage(job.status);
       final token = ++_generationToken;
       unawaited(_pollGenerationJob(token, job.jobId));
+    }
+  }
+
+  /// The server was found, changed or lost: refresh the status line and the
+  /// library (from the server, or the phone copies when it is gone).
+  void _handleServerChanged() {
+    if (!mounted) return;
+    setState(() {});
+    final url = _locator.server.value;
+    if (url == null || url != _libraryServer || _libraryError != null) {
+      unawaited(_loadSavedModels());
     }
   }
 
@@ -207,6 +226,7 @@ class _ARMeshyPageState extends State<ARMeshyPage> with WidgetsBindingObserver {
     }
     final withCopies = await _modelCache.withLocalCopies(models);
     if (!mounted || token != _libraryToken) return models;
+    _libraryServer = client.baseUri;
     setState(() {
       _savedModels = withCopies;
       _libraryError = null;
@@ -268,6 +288,7 @@ class _ARMeshyPageState extends State<ARMeshyPage> with WidgetsBindingObserver {
     _sessionManager?.onHandGesture = null;
     _handIndicators.dispose();
     _handSkeletons.dispose();
+    _locator.server.removeListener(_handleServerChanged);
     _promptController
       ..removeListener(_handlePromptChanged)
       ..dispose();
@@ -526,7 +547,7 @@ class _ARMeshyPageState extends State<ARMeshyPage> with WidgetsBindingObserver {
     if (client == null) {
       setState(() {
         _generationStage = MeshyGenerationStage.missingProxyConfig;
-        _generationErrorMessage = _proxyConfiguration.error;
+        _generationErrorMessage = _locator.configurationError;
       });
       return;
     }
@@ -560,10 +581,14 @@ class _ARMeshyPageState extends State<ARMeshyPage> with WidgetsBindingObserver {
     final client = _meshyClient;
     if (client == null) return;
 
+    // Rides out short network drops (for example the server being found
+    // again at a new address) instead of failing the generation at once.
+    var connectionFailures = 0;
     while (_isCurrentGeneration(generationToken)) {
       try {
         final job = await client.getJob(jobId);
         if (!_isCurrentGeneration(generationToken)) return;
+        connectionFailures = 0;
 
         GenerationSession.job = job;
         setState(() => _currentJob = job);
@@ -610,8 +635,15 @@ class _ARMeshyPageState extends State<ARMeshyPage> with WidgetsBindingObserver {
           _generationErrorMessage = null;
         });
       } catch (error) {
-        _setGenerationError(generationToken, _normalizeGenerationError(error));
-        return;
+        final unreachable =
+            isConnectionError(error) || error is ServerNotFoundException;
+        if (!unreachable || ++connectionFailures > 5) {
+          _setGenerationError(
+            generationToken,
+            _normalizeGenerationError(error),
+          );
+          return;
+        }
       }
 
       await Future<void>.delayed(_jobPollInterval);
@@ -1124,11 +1156,8 @@ class _ARMeshyPageState extends State<ARMeshyPage> with WidgetsBindingObserver {
                       .clamp(72.0, double.infinity)
                       .toDouble();
                   final showLibrary = !keyboardOpen;
-                  // Taller while it shows the offline note.
-                  final libraryReserve =
-                      _libraryError != null && _savedModels.isNotEmpty
-                      ? 90.0
-                      : 76.0;
+                  // Header, the server status or offline note, and the list.
+                  const libraryReserve = 90.0;
                   const factsTop = 56.0;
                   final factsMaxHeight =
                       (constraints.maxHeight -
@@ -1242,6 +1271,10 @@ class _ARMeshyPageState extends State<ARMeshyPage> with WidgetsBindingObserver {
                               error: _meshyClient == null
                                   ? 'The Voxel server address is not set.'
                                   : _libraryError,
+                              serverStatus: _meshyClient == null
+                                  ? null
+                                  : _locator.statusText,
+                              serverConnected: _locator.isConnected,
                               activeUrl: _modelUrl,
                               onSelect: _useSavedModel,
                               onRefresh: _meshyClient == null
@@ -1566,6 +1599,8 @@ class ModelLibraryPanel extends StatelessWidget {
     required this.models,
     this.loading = false,
     this.error,
+    this.serverStatus,
+    this.serverConnected = false,
     this.activeUrl,
     this.onSelect,
     this.onRefresh,
@@ -1573,6 +1608,11 @@ class ModelLibraryPanel extends StatelessWidget {
 
   final List<SavedModel> models;
   final bool loading;
+
+  /// One line about the server connection, such as "Connected to
+  /// 10.19.34.86". Hidden while the offline note is shown.
+  final String? serverStatus;
+  final bool serverConnected;
 
   /// Why the library could not be fetched (for example the server is off).
   final String? error;
@@ -1670,6 +1710,35 @@ class ModelLibraryPanel extends StatelessWidget {
                             color: Colors.white.withValues(alpha: 0.7),
                             fontSize: 10,
                           ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                  ],
+                ),
+              )
+            else if (serverStatus != null)
+              SizedBox(
+                height: 14,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      serverConnected
+                          ? Icons.wifi_rounded
+                          : Icons.wifi_find_rounded,
+                      size: 11,
+                      color: serverConnected ? kVoxelPrimary : Colors.white54,
+                    ),
+                    const SizedBox(width: 5),
+                    Flexible(
+                      child: Text(
+                        serverStatus!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: Colors.white.withValues(alpha: 0.7),
+                          fontSize: 10,
                         ),
                       ),
                     ),
