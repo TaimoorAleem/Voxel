@@ -102,6 +102,13 @@ class ArView(
     // Scale each node had when it was built, so setNodeRelativeScale is relative to it.
     private val nodeBaseScales = mutableMapOf<String, Float>()
 
+    // Patch 7: per-node factor that normalizes the raw model to 1 m, folded into every applied
+    // transform so a Dart scale value is the model's largest dimension in metres.
+    private val nodeUnitScales = mutableMapOf<String, Float>()
+
+    // Patch 5: camera pose of the latest frame, served by getCameraPose.
+    @Volatile private var lastCameraPose: Pose? = null
+
     private class PointCloudNode(
         modelInstance: ModelInstance,
         var id: Int,
@@ -299,11 +306,16 @@ class ArView(
             return null
         }
 
+        // Patch 7: upstream passed matrix[0] as scaleToUnits, which normalized the model's
+        // largest dimension to scale.x metres and dropped the node's position and rotation.
+        // Instead every model is normalized to 1 m (scaleToUnits = 1), that per-node factor is
+        // remembered, and the full matrix is applied with its scale multiplied by the factor,
+        // both here and on every transformationChanged update.
         return try {
             sceneView.modelLoader.loadModelInstance(fileLocation)?.let { modelInstance ->
                 object : ModelNode(
                     modelInstance = modelInstance,
-                    scaleToUnits = transformation.first().toFloat(),
+                    scaleToUnits = 1.0f,
                 ) {
                     override fun onMove(detector: MoveGestureDetector, e: MotionEvent): Boolean {
                             if (handlePans) {
@@ -366,6 +378,9 @@ class ArView(
                     isPositionEditable = handlePans
                     isRotationEditable = handleRotation
                     name = nodeData["name"] as? String
+                    val unitScale = scale.x
+                    name?.let { nodeUnitScales[it] = unitScale }
+                    applyTransformationList(this, transformation, unitScale)
                     name?.let { nodeBaseScales[it] = scale.x }
                 }
             } ?: run {
@@ -506,6 +521,7 @@ class ArView(
                         if (!isSessionPaused) {
                             session?.update()?.let { frame ->
                                 lastFrame = frame
+                                lastCameraPose = frame.camera.pose
                                 // Cheap unless a detection is due (throttled inside).
                                 handTracker?.maybeDetect(frame)
 
@@ -713,6 +729,7 @@ class ArView(
                 // Enfin le retirer de notre Map
                 nodesMap.remove(nodeName)
                 nodeBaseScales.remove(nodeName)
+                nodeUnitScales.remove(nodeName)
                 
                 Log.d(TAG, "Node removed successfully and destroyed")
                 result.success(nodeName)
@@ -726,55 +743,83 @@ class ArView(
         }
     }
 
+    /**
+     * Patch 7: applies a column-major 4x4 matrix from Dart to [node]: translation as the local
+     * position, the rotation (with column scale divided out) as a quaternion, and the column
+     * scale multiplied by the node's 1 m normalization factor [unitScale].
+     */
+    private fun applyTransformationList(
+        node: ModelNode,
+        transform: List<Double>,
+        unitScale: Float,
+    ) {
+        val m = FloatArray(16) { transform[it].toFloat() }
+        val sx = kotlin.math.sqrt(m[0] * m[0] + m[1] * m[1] + m[2] * m[2])
+        val sy = kotlin.math.sqrt(m[4] * m[4] + m[5] * m[5] + m[6] * m[6])
+        val sz = kotlin.math.sqrt(m[8] * m[8] + m[9] * m[9] + m[10] * m[10])
+        node.position = ScenePosition(m[12], m[13], m[14])
+        if (sx > 1e-6f && sy > 1e-6f && sz > 1e-6f) {
+            node.quaternion = rotationQuaternion(
+                m[0] / sx, m[4] / sy, m[8] / sz,
+                m[1] / sx, m[5] / sy, m[9] / sz,
+                m[2] / sx, m[6] / sy, m[10] / sz,
+            )
+        }
+        node.scale = SceneScale(sx * unitScale, sy * unitScale, sz * unitScale)
+    }
+
+    /** Quaternion of a pure rotation matrix given row by row (rRC = row R, column C). */
+    private fun rotationQuaternion(
+        r00: Float, r01: Float, r02: Float,
+        r10: Float, r11: Float, r12: Float,
+        r20: Float, r21: Float, r22: Float,
+    ): Quaternion {
+        val trace = r00 + r11 + r22
+        val q = if (trace > 0f) {
+            val s = kotlin.math.sqrt(trace + 1f) * 2f
+            Quaternion((r21 - r12) / s, (r02 - r20) / s, (r10 - r01) / s, 0.25f * s)
+        } else if (r00 > r11 && r00 > r22) {
+            val s = kotlin.math.sqrt(1f + r00 - r11 - r22) * 2f
+            Quaternion(0.25f * s, (r01 + r10) / s, (r02 + r20) / s, (r21 - r12) / s)
+        } else if (r11 > r22) {
+            val s = kotlin.math.sqrt(1f + r11 - r00 - r22) * 2f
+            Quaternion((r01 + r10) / s, 0.25f * s, (r12 + r21) / s, (r02 - r20) / s)
+        } else {
+            val s = kotlin.math.sqrt(1f + r22 - r00 - r11) * 2f
+            Quaternion((r02 + r20) / s, (r12 + r21) / s, 0.25f * s, (r10 - r01) / s)
+        }
+        return dev.romainguy.kotlin.math.normalize(q)
+    }
+
     private fun handleTransformNode(
-    call: MethodCall,
-    result: MethodChannel.Result,
-) {
-    try {
-        if (handlePans || handleRotation) {
+        call: MethodCall,
+        result: MethodChannel.Result,
+    ) {
+        // Patch 4: upstream ignored every Dart-side transform (node.position, scale, rotation,
+        // transform setters) unless handlePans or handleRotation was on, and never completed the
+        // Result. They now always apply, like on iOS.
+        try {
             val name = call.argument<String>("name")
             val newTransformation: ArrayList<Double>? = call.argument<ArrayList<Double>>("transformation")
-
             if (name == null) {
                 result.error("INVALID_ARGUMENT", "Node name is required", null)
                 return
             }
-            nodesMap[name]?.let { node ->
-                newTransformation?.let { transform ->
-                    if (transform.size != 16) {
-                        result.error("INVALID_TRANSFORMATION", "Transformation must be a 4x4 matrix (16 values)", null)
-                        return
-                    }
-
-                    node.apply {
-                        transform(
-                            position = ScenePosition(
-                                x = transform[12].toFloat(),
-                                y = transform[13].toFloat(),
-                                z = transform[14].toFloat()
-                            ),
-                            rotation = SceneRotation(
-                                x = kotlin.math.atan2(transform[6].toFloat(), transform[10].toFloat()),
-                                y = kotlin.math.atan2(-transform[2].toFloat(), 
-                                    kotlin.math.sqrt(transform[6].toFloat() * transform[6].toFloat() + 
-                                    transform[10].toFloat() * transform[10].toFloat())),
-                                z = kotlin.math.atan2(transform[1].toFloat(), transform[0].toFloat())
-                            ),
-                            scale = SceneScale(
-                                x = kotlin.math.sqrt((transform[0] * transform[0] + transform[1] * transform[1] + transform[2] * transform[2]).toFloat()),
-                                y = kotlin.math.sqrt((transform[4] * transform[4] + transform[5] * transform[5] + transform[6] * transform[6]).toFloat()),
-                                z = kotlin.math.sqrt((transform[8] * transform[8] + transform[9] * transform[9] + transform[10] * transform[10]).toFloat())
-                            )
-                        )
-                    }
-                    result.success(null)
-                } ?: result.error("INVALID_TRANSFORMATION", "Transformation is required", null)
-            } ?: result.error("NODE_NOT_FOUND", "Node with name $name not found", null)
+            val node = nodesMap[name]
+            if (node == null) {
+                result.error("NODE_NOT_FOUND", "Node with name $name not found", null)
+                return
+            }
+            if (newTransformation == null || newTransformation.size != 16) {
+                result.error("INVALID_TRANSFORMATION", "Transformation must be a 4x4 matrix (16 values)", null)
+                return
+            }
+            applyTransformationList(node, newTransformation, nodeUnitScales[name] ?: 1.0f)
+            result.success(null)
+        } catch (e: Exception) {
+            result.error("TRANSFORM_NODE_ERROR", e.message, null)
         }
-    } catch (e: Exception) {
-        result.error("TRANSFORM_NODE_ERROR", e.message, null)
     }
-}
 
     private fun handleHostCloudAnchor(
         call: MethodCall,
@@ -875,28 +920,21 @@ class ArView(
         }
     }
 
+    // Patch 5: serialize a Pose as a column-major 4x4 matrix (16 doubles), matching iOS and
+    // the Dart MatrixConverter. Upstream returned a {position, rotation} map that Dart could not
+    // parse, so getCameraPose and getPose always returned null on Android.
+    private fun serializePose(pose: Pose): List<Double> {
+        val matrix = FloatArray(16)
+        pose.toMatrix(matrix, 0)
+        return matrix.map { it.toDouble() }
+    }
+
     private fun handleGetCameraPose(result: MethodChannel.Result) {
         try {
-            val frame = sceneView.session?.update()
-            val cameraPose = frame?.camera?.pose
+            // Cached from onFrame instead of calling session.update() a second time.
+            val cameraPose = lastCameraPose ?: sceneView.session?.update()?.camera?.pose
             if (cameraPose != null) {
-                val poseData =
-                    mapOf(
-                        "position" to
-                            mapOf(
-                                "x" to cameraPose.tx(),
-                                "y" to cameraPose.ty(),
-                                "z" to cameraPose.tz(),
-                            ),
-                        "rotation" to
-                            mapOf(
-                                "x" to cameraPose.rotationQuaternion[0],
-                                "y" to cameraPose.rotationQuaternion[1],
-                                "z" to cameraPose.rotationQuaternion[2],
-                                "w" to cameraPose.rotationQuaternion[3],
-                            ),
-                    )
-                result.success(poseData)
+                result.success(serializePose(cameraPose))
             } else {
                 result.error("NO_CAMERA_POSE", "Camera pose is not available", null)
             }
@@ -916,26 +954,11 @@ class ArView(
                 return
             }
 
-            val anchor = sceneView.session?.allAnchors?.find { it.cloudAnchorId == anchorId }
+            // Patch 5: Dart sends the local anchor name; cloud anchor ids still work as fallback.
+            val anchor = anchorNodesMap[anchorId]?.anchor
+                ?: sceneView.session?.allAnchors?.find { it.cloudAnchorId == anchorId }
             if (anchor != null) {
-                val anchorPose = anchor.pose
-                val poseData =
-                    mapOf(
-                        "position" to
-                            mapOf(
-                                "x" to anchorPose.tx(),
-                                "y" to anchorPose.ty(),
-                                "z" to anchorPose.tz(),
-                            ),
-                        "rotation" to
-                            mapOf(
-                                "x" to anchorPose.rotationQuaternion[0],
-                                "y" to anchorPose.rotationQuaternion[1],
-                                "z" to anchorPose.rotationQuaternion[2],
-                                "w" to anchorPose.rotationQuaternion[3],
-                            ),
-                    )
-                result.success(poseData)
+                result.success(serializePose(anchor.pose))
             } else {
                 result.error("ANCHOR_NOT_FOUND", "Anchor with ID $anchorId not found", null)
             }
@@ -1362,6 +1385,9 @@ class ArView(
                 return
             }
             val base = nodeBaseScales[name] ?: node.scale.x
+            // The caller now owns this node's scale; SceneView's own pinch (on by default,
+            // clamped to absolute 0.1..10) would fight it.
+            node.isScaleEditable = false
             node.scale = Scale(base * relative.coerceIn(0.05f, 20f))
             result.success(true)
         } catch (e: Exception) {
@@ -1405,6 +1431,7 @@ class ArView(
         lastFrame = null
         nodesMap.clear()
         nodeBaseScales.clear()
+        nodeUnitScales.clear()
         sceneView.destroy()
         pointCloudNodes.toList().forEach { removePointCloudNode(it) }
         pointCloudModelInstances.clear()
