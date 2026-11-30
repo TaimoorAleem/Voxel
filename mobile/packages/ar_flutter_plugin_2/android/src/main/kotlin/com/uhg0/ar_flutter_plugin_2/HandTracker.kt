@@ -100,7 +100,9 @@ class HandTracker(
             running = true
             Log.i(TAG, "Hand landmarker initialized (model=hand_landmarker.task)")
             true
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
+            // Throwable, not Exception: MediaPipe init failures surface as
+            // ExceptionInInitializerError, which would otherwise crash the app.
             Log.e(TAG, "Failed to initialize hand landmarker", e)
             close()
             false

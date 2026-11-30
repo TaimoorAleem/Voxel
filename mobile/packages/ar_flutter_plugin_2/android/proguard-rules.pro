@@ -11,3 +11,8 @@
 # Profiler and graph template protos are referenced by MediaPipe's Java API but
 # not shipped in tasks-vision; the hand landmarker never uses them.
 -dontwarn com.google.mediapipe.proto.**
+# MediaPipe logs through Flogger, which finds its caller by walking the stack
+# for the logger class by name. If R8 renames Flogger, Graph's static init
+# fails with "no caller found on the stack" and the app crashes.
+-keep class com.google.common.flogger.** { *; }
+-keepnames class com.google.common.flogger.** { *; }

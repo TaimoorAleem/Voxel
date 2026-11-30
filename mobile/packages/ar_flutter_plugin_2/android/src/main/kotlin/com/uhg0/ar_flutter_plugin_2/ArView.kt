@@ -1275,7 +1275,7 @@ class ArView(
                 handTracker = null
                 result.success(true)
             }
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             Log.e(TAG, "Failed to toggle hand tracking", e)
             handTracker?.close()
             handTracker = null
