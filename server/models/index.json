@@ -1,0 +1,36 @@
+[
+  {
+    "id": "homnko6gd81dsiv0m",
+    "prompt": "a red panda sitting on a branch",
+    "fileName": "homnko6gd81dsiv0m.glb",
+    "glbPath": "/models/homnko6gd81dsiv0m.glb",
+    "createdAt": "2026-11-30T01:15:56.668381Z",
+    "facts": [
+      "Red pandas are native to the eastern Himalayas and southwestern China.",
+      "They primarily eat bamboo, but also consume fruits, insects, and small mammals.",
+      "Red pandas have a false thumb, which is an extended wrist bone that helps them grip bamboo.",
+      "They are excellent climbers and spend most of their time in trees.",
+      "Red pandas are solitary animals and only come together to mate.",
+      "Despite their name, red pandas are not closely related to giant pandas; they belong to their own unique family, Ailuridae."
+    ],
+    "factsSource": "Langflow + IBM watsonx.ai (ibm/granite-4-h-small)",
+    "thumbnailUrl": "https://v3b.fal.media/files/b/0ab47b07/kYqpPxEGxoeU158jBkeQB_preview.png"
+  },
+  {
+    "id": "hommsu8abz0hjs6xt",
+    "prompt": "an ibm mainframe computer",
+    "fileName": "hommsu8abz0hjs6xt.glb",
+    "glbPath": "/models/hommsu8abz0hjs6xt.glb",
+    "createdAt": "2026-11-30T00:49:39.543562Z",
+    "facts": [
+      "IBM mainframes are powerful computers used by large organizations for critical applications.",
+      "They can process billions of transactions per day, making them ideal for banking and financial services.",
+      "Mainframes are known for their reliability, often running for years without downtime.",
+      "They support multiple operating systems, including IBM's own z/OS and Linux.",
+      "Mainframes have a long history, with the first IBM mainframe introduced in the 1950s.",
+      "Surprisingly, mainframes are still in high demand today, with many businesses relying on them for their core operations."
+    ],
+    "factsSource": "Langflow + IBM watsonx.ai (ibm/granite-4-h-small)",
+    "thumbnailUrl": "https://v3b.fal.media/files/b/0ab47a68/pdTRd9cFfDKNTLtsNKP9X_preview.png"
+  }
+]
