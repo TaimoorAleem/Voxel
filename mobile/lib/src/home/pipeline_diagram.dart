@@ -132,8 +132,6 @@ class _Label extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.center,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(Icons.hub_rounded, color: kVoxelPrimary, size: 14),
-          SizedBox(height: 3),
           Text(
             'HOW IT\nWORKS',
             style: TextStyle(
