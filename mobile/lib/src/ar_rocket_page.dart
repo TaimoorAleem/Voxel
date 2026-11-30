@@ -305,7 +305,7 @@ class _ARRocketPageState extends State<ARRocketPage>
   StreamSubscription<void>? _countdownCompleteSub;
   StreamSubscription<PlayerState>? _engineStateSub;
   bool _engineAudioRunning = false;
-  static const _engineBaseVolume = 0.88;
+  static const _engineBaseVolume = 1.0;
 
   /// Rocket scale as sent to the plugin: 1.8 m on patched Android.
   Vector3 get _rocketScale =>
