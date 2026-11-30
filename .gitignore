@@ -50,3 +50,6 @@ app.*.map.json
 /android/app/release
 
 /server/.env.local
+
+# Kotlin compiler cache
+/mobile/android/.kotlin/
