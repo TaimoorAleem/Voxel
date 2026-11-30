@@ -71,7 +71,7 @@ void main() {
     // to the glTF, so embedded base64 buffers never load and the model is
     // silently missing.
     final pubspec = File('pubspec.yaml').readAsStringSync();
-    for (final name in ['flame_cone', 'flame_inner', 'smoke_plume', 'cloud']) {
+    for (final name in ['flame_cone', 'flame_inner', 'cloud']) {
       final gltf =
           jsonDecode(File('assets/models/$name.gltf').readAsStringSync())
               as Map<String, dynamic>;

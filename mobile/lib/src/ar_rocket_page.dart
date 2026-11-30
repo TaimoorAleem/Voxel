@@ -33,7 +33,6 @@ const _rocketModelAssetPath = 'assets/models/saturn_v_-_nasa/scene.gltf';
 const _cloudModelAssetPath = 'assets/models/cloud.gltf';
 const _flameOuterModelAssetPath = 'assets/models/flame_cone.gltf';
 const _flameInnerModelAssetPath = 'assets/models/flame_inner.gltf';
-const _smokeModelAssetPath = 'assets/models/smoke_plume.gltf';
 
 /// The plugin's iOS side shrinks GLTF children by 0.01; Android does not.
 const _iosPluginModelScaleCompensation = 100.0;
@@ -64,8 +63,8 @@ Vector3 _pluginScale(Vector3 raw, double modelExtent) {
   return raw;
 }
 
-/// Largest dimension of the effect models in glTF units: the flame and smoke
-/// cones are 0.7 x 1 x 0.7, the cloud quad is 3 x 3.
+/// Largest dimension of the effect models in glTF units: the flame cones
+/// are 0.7 x 1 x 0.7, the cloud quad is 3 x 3.
 const _kConeModelExtent = 1.0;
 const _kCloudModelExtent = 3.0;
 
@@ -126,16 +125,6 @@ const _kFlameOuterApexAboveNozzle = 0.3;
 const _kFlameInnerLength = 0.6;
 const _kFlameInnerWidthScale = 0.11;
 const _kFlameInnerApexAboveNozzle = 0.25;
-
-/// Ground smoke: a flattened smoke cone that billows out around the pad from
-/// engine ignition until a few seconds after liftoff.
-const _kSmokeGrowSeconds = 9.0;
-const _kSmokeMaxWidthScale = 1.8; // 1.26 m across
-const _kSmokeMaxHeight = 0.3;
-
-/// Smoke trail: a smoke cone (apex up) hanging under the plume once the
-/// rocket is off the pad, up to this many metres long.
-const _kSmokeTrailMaxLength = 4.0;
 
 /// Engines light with the countdown and build to full plume over this time.
 const _kIgnitionRampSeconds = 1.5;
@@ -284,8 +273,6 @@ class _ARRocketPageState extends State<ARRocketPage>
   bool _engineStarted = false;
   ARNode? _cloudNode;
   bool _cloudVisible = false;
-  ARNode? _smokeNode;
-  ARNode? _smokeTrailNode;
   final List<ARNode> _flameOuterNodes = <ARNode>[];
   final List<ARNode> _flameInnerNodes = <ARNode>[];
   bool _flamesVisible = false;
@@ -610,7 +597,7 @@ class _ARRocketPageState extends State<ARRocketPage>
       });
       _sessionManager?.showPlanes(false);
 
-      // Exhaust, smoke and cloud nodes, parked invisible until liftoff.
+      // Exhaust and cloud nodes, parked invisible until liftoff.
       await _addEffectNodes(anchor);
     } catch (error) {
       if (!mounted) return;
@@ -723,8 +710,6 @@ class _ARRocketPageState extends State<ARRocketPage>
       _rocketNode = null;
       _rocketAnchor = null;
       _cloudNode = null;
-      _smokeNode = null;
-      _smokeTrailNode = null;
       _showPlacementUi = true;
       _cloudVisible = false;
       _flamesVisible = false;
@@ -752,8 +737,6 @@ class _ARRocketPageState extends State<ARRocketPage>
   List<ARNode> get _effectNodes => <ARNode>[
     ..._flameOuterNodes,
     ..._flameInnerNodes,
-    ?_smokeNode,
-    ?_smokeTrailNode,
     ?_cloudNode,
   ];
 
@@ -829,10 +812,8 @@ class _ARRocketPageState extends State<ARRocketPage>
       _flamesVisible = true;
     }
 
-    if (_flamesVisible) _updateFlameTransforms(_launchOffset);
-    if (_ignitionElapsed >= 0) _updateSmoke(_launchElapsed - _ignitionElapsed);
-
     if (_launchPhase == LaunchPhase.countdown) {
+      if (_flamesVisible) _updateFlameTransforms(_launchOffset);
       // Do not depend on the audio callback alone: lift off anyway.
       if (_countdownPlayed &&
           !_countdownCompleted &&
@@ -848,9 +829,11 @@ class _ARRocketPageState extends State<ARRocketPage>
     _ascent.advance(dt);
     _launchOffset = _ascent.height;
 
+    // Rocket and flames are moved from the same height in the same tick, so
+    // the exhaust stays fixed to the engines for the whole climb.
     final rocket = _rocketNode;
     if (rocket != null) _setRocketHeight(rocket, _launchOffset);
-    _updateSmokeTrail(_launchOffset);
+    if (_flamesVisible) _updateFlameTransforms(_launchOffset);
     _updateEngineVolume(_launchOffset);
 
     if (!_cloudVisible && _launchOffset >= _kCloudShowOffset) {
@@ -860,7 +843,6 @@ class _ARRocketPageState extends State<ARRocketPage>
     if (_ascent.finished) {
       _stopLaunchTimer();
       _hideFlames();
-      _smokeTrailNode?.transform = _hiddenTransform;
       unawaited(_enginePlayer.stop());
       _engineAudioRunning = false;
       setState(() {
@@ -899,17 +881,14 @@ class _ARRocketPageState extends State<ARRocketPage>
     );
   }
 
-  /// Adds the exhaust plumes (outer and inner cone per F-1 engine), the
-  /// ground smoke, the smoke trail and the cloud layer, all parked invisible
-  /// at the pad.
+  /// Adds the exhaust plumes (outer and inner cone per F-1 engine) and the
+  /// cloud layer, all parked invisible at the pad.
   Future<void> _addEffectNodes(ARPlaneAnchor anchor) async {
     final om = _objectManager;
     if (om == null) return;
 
     _flameOuterNodes.clear();
     _flameInnerNodes.clear();
-    _smokeNode = null;
-    _smokeTrailNode = null;
     _cloudNode = null;
 
     Future<ARNode?> add(String uri) async {
@@ -927,8 +906,6 @@ class _ARRocketPageState extends State<ARRocketPage>
         _flameInnerNodes.add(inner);
       }
     }
-    _smokeNode = await add(_smokeModelAssetPath);
-    _smokeTrailNode = await add(_smokeModelAssetPath);
     _cloudNode = await add(_cloudModelAssetPath);
 
     // A launch that started while these were loading picks them up on its
@@ -938,8 +915,6 @@ class _ARRocketPageState extends State<ARRocketPage>
 
   void _hideEffects() {
     _hideFlames();
-    _smokeNode?.transform = _hiddenTransform;
-    _smokeTrailNode?.transform = _hiddenTransform;
     _cloudNode?.transform = _hiddenTransform;
     _cloudVisible = false;
   }
@@ -1002,42 +977,6 @@ class _ARRocketPageState extends State<ARRocketPage>
         _kFlameInnerApexAboveNozzle,
       );
     }
-  }
-
-  /// Ground smoke billows out around the pad from ignition onwards.
-  void _updateSmoke(double sinceIgnition) {
-    final smoke = _smokeNode;
-    if (smoke == null || sinceIgnition > _kSmokeGrowSeconds + 0.1) return;
-    final t = (sinceIgnition / _kSmokeGrowSeconds).clamp(0.0, 1.0);
-    final grow = 1 - (1 - t) * (1 - t);
-    final width = _kSmokeMaxWidthScale * (0.15 + 0.85 * grow);
-    final height = _kSmokeMaxHeight * (0.2 + 0.8 * grow);
-    smoke.transform = _nodeTransform(
-      Vector3.zero(),
-      Vector3(width, height, width),
-    );
-  }
-
-  /// Smoke column hanging from the end of the plume towards the pad, so the
-  /// exhaust stays attached to the rocket for the whole climb.
-  void _updateSmokeTrail(double rocketY) {
-    final trail = _smokeTrailNode;
-    if (trail == null) return;
-    final plumeEnd =
-        rocketY +
-        _kNozzleExitModelY * kRocketModelScale +
-        _kFlameOuterApexAboveNozzle -
-        _kFlameOuterLength * 0.9;
-    if (plumeEnd <= 0.05) {
-      trail.transform = _hiddenTransform;
-      return;
-    }
-    final length = math.min(plumeEnd, _kSmokeTrailMaxLength);
-    final width = 0.3 + 0.12 * length; // cone base 0.21 to 0.55 m wide
-    trail.transform = _nodeTransform(
-      Vector3(0.0, plumeEnd - length, 0.0),
-      Vector3(width, length, width),
-    );
   }
 
   /// The roar fades as the rocket climbs away from the camera.
