@@ -164,14 +164,22 @@ void main() {
     expect(plumeLengthFactor(3.0, 1.0, 1.0), closeTo(1.1, 1e-9));
     expect(plumeLengthFactor(3.0, 0.25, 0.5), closeTo(0.25, 1e-9));
 
-    // The node transform: apex plane on the rocket axis, y stretched only.
-    final t = plumeTransform(1.0, 0.8);
+    // The node transform: apex plane on the rocket axis. A full plume keeps
+    // its width; a short one (growing in, or clipped near the pad) narrows
+    // with its length so it stays inside the engine bells.
+    final t = plumeTransform(1.0, 1.0);
     expect(t.getTranslation().x, 0.0);
     expect(t.getTranslation().z, 0.0);
     expect(t.getTranslation().y, closeTo(plumeApexHeight(1.0), 1e-9));
-    final scale = t.getMaxScaleOnAxis();
-    expect(scale, closeTo(kPlumeModelExtent, 1e-9), reason: 'x and z');
-    expect(t.entry(1, 1), closeTo(0.8 * kPlumeModelExtent, 1e-9));
+    expect(t.entry(0, 0), closeTo(kPlumeModelExtent, 1e-9));
+    expect(t.entry(1, 1), closeTo(kPlumeModelExtent, 1e-9));
+    final short = plumeTransform(0.0, 0.3);
+    expect(short.entry(1, 1), closeTo(0.3 * kPlumeModelExtent, 1e-9));
+    expect(
+      short.entry(0, 0),
+      closeTo(0.3 / kPlumeFullLengthFactor * kPlumeModelExtent, 1e-9),
+    );
+    expect(short.entry(2, 2), closeTo(short.entry(0, 0), 1e-9));
   });
 
   test('placed Saturn V is about as tall as a person', () {

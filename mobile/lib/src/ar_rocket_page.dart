@@ -122,12 +122,20 @@ double plumeApexHeight(double rocketY) =>
 
 /// Transform of the plume node for a rocket base at [rocketY] metres: the
 /// apexes go inside the engine bells and the plume is stretched by
-/// [lengthFactor] along y.
-Matrix4 plumeTransform(double rocketY, double lengthFactor) =>
-    _ARRocketPageState._nodeTransform(
-      Vector3(0.0, plumeApexHeight(rocketY), 0.0),
-      Vector3(1.0, lengthFactor, 1.0),
-    );
+/// [lengthFactor] along y. While the plume is shorter than full length (it is
+/// growing in after liftoff, or clipped near the pad) its width shrinks with
+/// it, so it stays inside the bells rather than poking out beside the
+/// boosters.
+Matrix4 plumeTransform(double rocketY, double lengthFactor) {
+  final width = math.min(1.0, lengthFactor / kPlumeFullLengthFactor);
+  return _ARRocketPageState._nodeTransform(
+    Vector3(0.0, plumeApexHeight(rocketY), 0.0),
+    Vector3(width, lengthFactor, width),
+  );
+}
+
+/// Length factor of a full plume before flicker (flicker adds up to 20%).
+const kPlumeFullLengthFactor = 0.9;
 
 /// Plume length factor at [rocketY]: the ignition [ramp] (0..1) with a little
 /// random [flicker] (0..1). AR has no occlusion, so a plume longer than the
@@ -801,9 +809,6 @@ class _ARRocketPageState extends State<ARRocketPage>
         _message = '3... 2... 1... Ignition.';
       });
       unawaited(_playCountdownAudio());
-      // The F-1s light with the countdown and hold the rocket on the pad.
-      _ignitionElapsed = _launchElapsed;
-      _flamesVisible = true;
     }
 
     if (_launchPhase == LaunchPhase.countdown) {
@@ -856,6 +861,8 @@ class _ARRocketPageState extends State<ARRocketPage>
 
     if (!_engineStarted) {
       _engineStarted = true;
+      // Flames appear at liftoff and grow in over the ignition ramp.
+      _ignitionElapsed = _launchElapsed;
       _flamesVisible = true;
       unawaited(_startEngineAudio());
     }
