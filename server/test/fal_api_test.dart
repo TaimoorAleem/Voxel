@@ -185,6 +185,26 @@ void main() {
       expect(result.glbUrl, 'https://fal.media/m.glb');
     });
 
+    test('Tripo gets a face limit and its result parses', () {
+      final api = FalHttpApi(apiKey: 'k', model: 'tripo3d/h3.1/text-to-3d');
+      expect(api.inputFor('a heart'), <String, Object?>{
+        'prompt': 'a heart',
+        'face_limit': 30000,
+      });
+      // Shape of a real tripo3d/h3.1 result.
+      final result = FalModelResult.fromJson(<String, dynamic>{
+        'model_mesh': <String, dynamic>{'url': 'https://fal.media/t.glb'},
+        'model_urls': <String, dynamic>{
+          'glb': <String, dynamic>{'url': 'https://fal.media/t.glb'},
+          'pbr_model': <String, dynamic>{'url': 'https://fal.media/t.glb'},
+        },
+        'rendered_image': <String, dynamic>{'url': 'https://fal.media/p.png'},
+        'task_id': 'x',
+      });
+      expect(result.glbUrl, 'https://fal.media/t.glb');
+      expect(result.thumbnailUrl, 'https://fal.media/p.png');
+    });
+
     test('other fal models get only the prompt', () {
       final api = FalHttpApi(
         apiKey: 'k',

@@ -98,7 +98,12 @@ class FalModelResult {
         '${json.keys.join(', ')}',
       );
     }
-    return FalModelResult(glbUrl: glb, thumbnailUrl: _fileUrl(json['thumbnail']));
+    return FalModelResult(
+      glbUrl: glb,
+      // Meshy and Hunyuan call the preview `thumbnail`, Tripo `rendered_image`.
+      thumbnailUrl:
+          _fileUrl(json['thumbnail']) ?? _fileUrl(json['rendered_image']),
+    );
   }
 
   static Map<String, dynamic>? _mapOrNull(Object? value) =>
@@ -146,10 +151,11 @@ class FalHttpApi implements FalApi {
   final HttpClient _httpClient;
   final Uri _queueBaseUri;
 
-  /// Request body for [model]. Meshy specific options are only sent to Meshy
-  /// endpoints so another FAL_MODEL does not fail validation.
+  /// Request body for [model]. Model specific options are only sent to the
+  /// endpoints that accept them so another FAL_MODEL does not fail validation.
   Map<String, Object?> inputFor(String prompt) {
     final isMeshy = model.startsWith('meshy/');
+    final isTripo = model.startsWith('tripo3d/');
     final maxPrompt = isMeshy ? 600 : 1000;
     final trimmed = prompt.length > maxPrompt
         ? prompt.substring(0, maxPrompt)
@@ -162,6 +168,9 @@ class FalHttpApi implements FalApi {
         'should_remesh': true,
         'enable_safety_checker': true,
       },
+      // Tripo picks its own face count otherwise; 30k (Meshy's default) keeps
+      // models light enough for smooth AR on the phone.
+      if (isTripo) 'face_limit': 30000,
     };
   }
 

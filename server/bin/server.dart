@@ -92,6 +92,11 @@ Future<void> main() async {
   final app = MeshyProxyApp(
     meshyApi: falApi == null ? MeshyHttpApi(apiKey: meshyKey!) : null,
     falApi: falApi,
+    // Typical fal generation time; the app's progress bar is estimated from
+    // it (Meshy 7.1 textured about 150 s, Tripo H3.1 about 95 s).
+    falTypicalDuration: Duration(
+      seconds: int.tryParse(read('FAL_TYPICAL_SECONDS') ?? '') ?? 150,
+    ),
     factsProvider: factsProvider,
     library: library,
   );
