@@ -22,9 +22,9 @@ import 'package:vector_math/vector_math_64.dart' hide Colors;
 import 'meshy_proxy_client.dart';
 import 'voxel_ui.dart';
 
-const _backgroundColor = Color(0xFF02040a);
-const _primaryColor = Color(0xFF00ffff);
-const _lightColor = Color(0xFF80ffde);
+const _backgroundColor = kVoxelBackground;
+const _primaryColor = kVoxelPrimary;
+const _lightColor = kVoxelLight;
 
 // ---------------------------------------------------------------------------
 // Asset path
@@ -1214,7 +1214,7 @@ class RocketPartsSheet extends StatelessWidget {
         builder: (_, scrollController) {
           return DecoratedBox(
             decoration: BoxDecoration(
-              color: const Color(0xFF060e15),
+              color: const Color(0xFF262626),
               border: Border(
                 top: BorderSide(
                   color: _primaryColor.withValues(alpha: 0.4),
@@ -1424,7 +1424,7 @@ class _PartDetailSheetState extends State<PartDetailSheet> {
         builder: (_, scrollController) {
           return DecoratedBox(
             decoration: BoxDecoration(
-              color: const Color(0xFF060e15),
+              color: const Color(0xFF262626),
               border: Border(
                 top: BorderSide(
                   color: _primaryColor.withValues(alpha: 0.4),
@@ -1535,7 +1535,7 @@ class _PartDetailSheetState extends State<PartDetailSheet> {
                   Text(
                     _error!,
                     style: const TextStyle(
-                      color: Color(0xFFFF8A80),
+                      color: kVoxelError,
                       fontSize: 12,
                     ),
                   ),
@@ -1771,8 +1771,8 @@ class ARStatusOverlay extends StatelessWidget {
   }
 
   ButtonStyle get _buttonStyle => FilledButton.styleFrom(
-    backgroundColor: _primaryColor,
-    foregroundColor: Colors.black,
+    backgroundColor: kIbmBlue,
+    foregroundColor: Colors.white,
     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
     minimumSize: const Size(0, 34),
     iconSize: 16,

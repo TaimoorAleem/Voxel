@@ -87,7 +87,7 @@ class PipelineDiagram extends StatelessWidget {
                           left: const PipelineNode(
                             icon: Icons.cloud_rounded,
                             title: 'fal.ai',
-                            subtitle: 'Meshy 7.1',
+                            subtitle: 'Tripo 3D',
                           ),
                           output: const _Output(
                             icon: Icons.view_in_ar_rounded,

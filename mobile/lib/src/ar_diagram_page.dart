@@ -88,7 +88,7 @@ Vector3? cameraPositionFromPoseReply(Object? reply) {
 /// compensate.
 const _iosPluginModelScaleCompensation = 100.0;
 
-const _backgroundColor = Color(0xFF05070B);
+const _backgroundColor = kVoxelBackground;
 
 /// Highest platform view id probed when looking for the AR session channel.
 const _maxProbedViewId = 64;

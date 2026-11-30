@@ -1,16 +1,26 @@
 import 'package:flutter/material.dart';
 
 // ---------------------------------------------------------------------------
-// Shared Voxel look: dark "mission control" panels with cyan accents.
+// Shared Voxel look: IBM Carbon dark theme (Gray 100) with IBM blue accents.
 // ---------------------------------------------------------------------------
 
-const kVoxelBackground = Color(0xFF02040A);
-const kVoxelPrimary = Color(0xFF00FFFF);
-const kVoxelLight = Color(0xFF80FFDE);
-const kVoxelPanel = Color(0xE6060E15);
+/// Carbon Gray 100, the page background.
+const kVoxelBackground = Color(0xFF161616);
 
-/// IBM blue, used for the watsonx badge.
+/// Carbon Blue 40: accents, borders, icons and highlighted text on dark.
+const kVoxelPrimary = Color(0xFF78A9FF);
+
+/// Carbon Blue 30: lighter accent for secondary highlights.
+const kVoxelLight = Color(0xFFA6C8FF);
+
+/// Carbon Gray 90 (layer 01), slightly translucent over the camera feed.
+const kVoxelPanel = Color(0xE6262626);
+
+/// IBM Blue 60: buttons and IBM marks.
 const kIbmBlue = Color(0xFF0F62FE);
+
+/// Carbon Red 40 for errors on dark.
+const kVoxelError = Color(0xFFFF8389);
 
 BoxDecoration voxelPanelDecoration({double radius = 14}) => BoxDecoration(
   color: kVoxelPanel,
@@ -24,10 +34,10 @@ BoxDecoration voxelPanelDecoration({double radius = 14}) => BoxDecoration(
 );
 
 ButtonStyle voxelButtonStyle({bool compact = false}) => FilledButton.styleFrom(
-  backgroundColor: kVoxelPrimary,
-  foregroundColor: Colors.black,
-  disabledBackgroundColor: kVoxelPrimary.withValues(alpha: 0.25),
-  disabledForegroundColor: Colors.black54,
+  backgroundColor: kIbmBlue,
+  foregroundColor: Colors.white,
+  disabledBackgroundColor: const Color(0xFF393939),
+  disabledForegroundColor: const Color(0xFF8D8D8D),
   padding: compact
       ? const EdgeInsets.symmetric(horizontal: 10, vertical: 6)
       : const EdgeInsets.symmetric(horizontal: 14, vertical: 9),

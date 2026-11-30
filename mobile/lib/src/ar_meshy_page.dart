@@ -1485,7 +1485,7 @@ class MeshyPromptPanel extends StatelessWidget {
               const SizedBox(height: 6),
               Text(
                 errorText!,
-                style: const TextStyle(color: Color(0xFFFF8A80), fontSize: 11),
+                style: const TextStyle(color: kVoxelError, fontSize: 11),
               ),
             ],
             const SizedBox(height: 8),
@@ -1649,7 +1649,7 @@ class ModelLibraryPanel extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   color: error != null
-                      ? const Color(0xFFFF8A80)
+                      ? kVoxelError
                       : Colors.white.withValues(alpha: 0.65),
                   fontSize: 10.5,
                 ),

@@ -2,14 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'src/home/home_page.dart';
+import 'src/voxel_ui.dart';
 
 // ---------------------------------------------------------------------------
 // Main entry point & App root
 // ---------------------------------------------------------------------------
 
-const _backgroundColor = Color(0xFF02040a);
-const _primaryColor = Color(0xFF00ffff);
-const _lightColor = Color(0xFF80ffde);
+const _backgroundColor = kVoxelBackground;
+const _primaryColor = kVoxelPrimary;
+const _lightColor = kVoxelLight;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();

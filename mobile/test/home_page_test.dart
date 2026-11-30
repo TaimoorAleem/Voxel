@@ -45,11 +45,6 @@ void main() {
       }
       expect(find.text('VOXEL'), findsOneWidget);
       expect(find.text(kVoxelDescription), findsOneWidget);
-      expect(find.text('IBM'), findsOneWidget);
-      expect(find.text(kIbmHeading), findsOneWidget);
-      for (final fact in kIbmFacts) {
-        expect(find.text(fact.title), findsOneWidget);
-      }
       expect(_howItWorks, findsOneWidget);
       expect(find.text('IBM watsonx.ai'), findsOneWidget);
       expect(find.text('Langflow'), findsOneWidget);
@@ -96,10 +91,7 @@ void main() {
     final copy = <String>[
       kVoxelTagline,
       kVoxelDescription,
-      kModesHeading,
-      kIbmHeading,
       for (final m in kModes) ...[m.tag, m.title, m.subtitle],
-      for (final f in kIbmFacts) ...[f.title, f.body],
     ];
     for (final text in copy) {
       expect(text, isNot(contains('—')));

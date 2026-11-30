@@ -42,7 +42,6 @@ class HomePage extends StatelessWidget {
             child: LayoutBuilder(
               builder: (context, constraints) {
                 const pad = EdgeInsets.fromLTRB(16, 8, 16, 8);
-                final wide = constraints.maxWidth >= 760;
                 final modes = _ModeCards(onOpen: (m) => _open(context, m));
                 return SingleChildScrollView(
                   padding: pad,
@@ -56,44 +55,13 @@ class HomePage extends StatelessWidget {
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: wide
-                          ? [
-                              IntrinsicHeight(
-                                child: Row(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
-                                  children: [
-                                    Expanded(
-                                      flex: 3,
-                                      child: Column(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.spaceBetween,
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.stretch,
-                                        children: [
-                                          const _Intro(),
-                                          const SizedBox(height: 8),
-                                          modes,
-                                        ],
-                                      ),
-                                    ),
-                                    const SizedBox(width: 12),
-                                    const Expanded(flex: 2, child: _IbmPanel()),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              const PipelineDiagram(),
-                            ]
-                          : [
-                              const _Intro(),
-                              const SizedBox(height: 8),
-                              modes,
-                              const SizedBox(height: 8),
-                              const _IbmPanel(),
-                              const SizedBox(height: 8),
-                              const PipelineDiagram(),
-                            ],
+                      children: [
+                        const _Intro(),
+                        const SizedBox(height: 10),
+                        modes,
+                        const SizedBox(height: 10),
+                        const PipelineDiagram(),
+                      ],
                     ),
                   ),
                 );
@@ -178,18 +146,6 @@ class _ModeCards extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          kModesHeading,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            color: kVoxelPrimary.withValues(alpha: 0.8),
-            fontSize: 9.5,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 1.3,
-          ),
-        ),
-        const SizedBox(height: 5),
         IntrinsicHeight(
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -311,7 +267,7 @@ class _ModeCard extends StatelessWidget {
               ),
             ),
             Container(
-              color: kVoxelPrimary.withValues(alpha: highlighted ? 0.95 : 0.85),
+              color: highlighted ? const Color(0xFF0353E9) : kIbmBlue,
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
               child: const Row(
                 children: [
@@ -319,7 +275,7 @@ class _ModeCard extends StatelessWidget {
                     child: Text(
                       'START',
                       style: TextStyle(
-                        color: Colors.black,
+                        color: Colors.white,
                         fontSize: 11,
                         fontWeight: FontWeight.w800,
                         letterSpacing: 1.6,
@@ -328,7 +284,7 @@ class _ModeCard extends StatelessWidget {
                   ),
                   Icon(
                     Icons.arrow_forward_rounded,
-                    color: Colors.black,
+                    color: Colors.white,
                     size: 15,
                   ),
                 ],
@@ -345,138 +301,7 @@ class _ModeCard extends StatelessWidget {
 // IBM technology panel
 // ---------------------------------------------------------------------------
 
-class _IbmPanel extends StatelessWidget {
-  const _IbmPanel();
-
-  @override
-  Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: const Color(0xE6060B1A),
-        border: Border.all(color: kIbmBlue.withValues(alpha: 0.85)),
-        borderRadius: const BorderRadius.only(
-          topLeft: Radius.circular(18),
-          bottomRight: Radius.circular(18),
-          topRight: Radius.circular(4),
-          bottomLeft: Radius.circular(4),
-        ),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Row(
-              children: [
-                IbmMark(fontSize: 12),
-                SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    kIbmHeading,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 1.1,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            for (var i = 0; i < kIbmFacts.length; i++) ...[
-              if (i > 0) const SizedBox(height: 7),
-              _IbmFactRow(fact: kIbmFacts[i]),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 /// Small IBM blue tag with the letters IBM.
-class IbmMark extends StatelessWidget {
-  const IbmMark({super.key, this.fontSize = 13});
-
-  final double fontSize;
-
-  @override
-  Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: kIbmBlue,
-        borderRadius: BorderRadius.circular(3),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-        child: Text(
-          'IBM',
-          style: TextStyle(
-            color: Colors.white,
-            fontSize: fontSize,
-            fontWeight: FontWeight.w900,
-            letterSpacing: 2,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _IbmFactRow extends StatelessWidget {
-  const _IbmFactRow({required this.fact});
-
-  final IbmFact fact;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Container(
-          width: 24,
-          height: 24,
-          decoration: BoxDecoration(
-            color: kIbmBlue.withValues(alpha: 0.22),
-            border: Border.all(color: kIbmBlue),
-            borderRadius: BorderRadius.circular(6),
-          ),
-          child: Icon(fact.icon, color: Colors.white, size: 14),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                fact.title,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 1),
-              Text(
-                fact.body,
-                style: TextStyle(
-                  color: kVoxelLight.withValues(alpha: 0.88),
-                  fontSize: 10.5,
-                  height: 1.3,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
 // ---------------------------------------------------------------------------
 // Background and navigation shell
 // ---------------------------------------------------------------------------
@@ -491,7 +316,7 @@ class _Backdrop extends StatelessWidget {
         gradient: RadialGradient(
           center: Alignment(-0.7, -0.9),
           radius: 1.4,
-          colors: [Color(0xFF07202A), kVoxelBackground],
+          colors: [Color(0xFF001141), kVoxelBackground],
         ),
       ),
       child: CustomPaint(painter: _GridPainter()),
@@ -545,8 +370,8 @@ class ModeShell extends StatelessWidget {
                     horizontal: 8,
                     vertical: 4,
                   ),
-                  backgroundColor: kVoxelPrimary.withValues(alpha: 0.92),
-                  foregroundColor: Colors.black,
+                  backgroundColor: kIbmBlue,
+                  foregroundColor: Colors.white,
                   alignment: Alignment.centerLeft,
                   shape: const BeveledRectangleBorder(
                     borderRadius: BorderRadius.only(
