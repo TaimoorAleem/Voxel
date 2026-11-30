@@ -902,8 +902,9 @@ class _ARMeshyPageState extends State<ARMeshyPage> with WidgetsBindingObserver {
     final progress = _currentJob?.progress;
     if (progress == null) return null;
     // Preview is the first half of the bar, refine the second.
-    final stageOffset =
-        _generationStage == MeshyGenerationStage.refining ? 0.5 : 0.0;
+    final stageOffset = _generationStage == MeshyGenerationStage.refining
+        ? 0.5
+        : 0.0;
     return (stageOffset + (progress / 100.0) * 0.5).clamp(0.0, 1.0).toDouble();
   }
 
@@ -1097,7 +1098,9 @@ class _ARMeshyPageState extends State<ARMeshyPage> with WidgetsBindingObserver {
                         bottom: 0,
                         width: sideWidth,
                         child: ConstrainedBox(
-                          constraints: BoxConstraints(maxHeight: panelMaxHeight),
+                          constraints: BoxConstraints(
+                            maxHeight: panelMaxHeight,
+                          ),
                           child: primaryAction != null
                               ? FilledButton.icon(
                                   style: voxelButtonStyle(compact: true),
@@ -1181,13 +1184,16 @@ class _ARMeshyPageState extends State<ARMeshyPage> with WidgetsBindingObserver {
                           ),
                         ),
                       // watsonx facts, right side under the Back button.
-                      if (_factsVisible && GenerationSession.modelPrompt != null)
+                      if (_factsVisible &&
+                          GenerationSession.modelPrompt != null)
                         Positioned(
                           top: factsTop,
                           right: 0,
                           width: factsWidth,
                           child: ConstrainedBox(
-                            constraints: BoxConstraints(maxHeight: factsMaxHeight),
+                            constraints: BoxConstraints(
+                              maxHeight: factsMaxHeight,
+                            ),
                             child: FactsPanel(
                               topic: GenerationSession.modelPrompt!,
                               facts: GenerationSession.facts,
@@ -1296,7 +1302,9 @@ class _ControlBar extends StatelessWidget {
               style: voxelButtonStyle(compact: true),
               onPressed: onToggleFacts,
               icon: Icon(
-                factsVisible ? Icons.visibility_off_rounded : Icons.school_rounded,
+                factsVisible
+                    ? Icons.visibility_off_rounded
+                    : Icons.school_rounded,
                 size: 14,
               ),
               label: Text(factsVisible ? 'HIDE FACTS' : 'LEARN'),
@@ -1415,16 +1423,20 @@ class MeshyPromptPanel extends StatelessWidget {
             ),
             if (!isGenerating && onSuggestion != null) ...[
               const SizedBox(height: 6),
-              Wrap(
-                spacing: 4,
-                runSpacing: 4,
-                children: [
-                  for (final suggestion in kSuggestedPrompts)
-                    _ChipButton(
-                      label: suggestion,
-                      onTap: () => onSuggestion!(suggestion),
+              // One scrolling row keeps the panel short over the camera.
+              SizedBox(
+                height: 26,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: kSuggestedPrompts.length,
+                  separatorBuilder: (_, _) => const SizedBox(width: 4),
+                  itemBuilder: (context, index) => Center(
+                    child: _ChipButton(
+                      label: kSuggestedPrompts[index],
+                      onTap: () => onSuggestion!(kSuggestedPrompts[index]),
                     ),
-                ],
+                  ),
+                ),
               ),
             ],
             if (isGenerating) ...[
@@ -1645,34 +1657,39 @@ class _ChipButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(999),
-      child: Ink(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        decoration: BoxDecoration(
-          color: kVoxelPrimary.withValues(alpha: selected ? 0.28 : 0.08),
-          border: Border.all(
-            color: kVoxelPrimary.withValues(alpha: selected ? 0.9 : 0.35),
-          ),
-          borderRadius: BorderRadius.circular(999),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (icon != null) ...[
-              Icon(icon, size: 12, color: kVoxelLight),
-              const SizedBox(width: 4),
-            ],
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 160),
-              child: Text(
-                label,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Colors.white, fontSize: 11),
-              ),
+    // Its own Material, so the Ink decoration paints above the panel
+    // instead of underneath it on the Scaffold.
+    return Material(
+      type: MaterialType.transparency,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(999),
+        child: Ink(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          decoration: BoxDecoration(
+            color: kVoxelPrimary.withValues(alpha: selected ? 0.28 : 0.08),
+            border: Border.all(
+              color: kVoxelPrimary.withValues(alpha: selected ? 0.9 : 0.35),
             ),
-          ],
+            borderRadius: BorderRadius.circular(999),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (icon != null) ...[
+                Icon(icon, size: 12, color: kVoxelLight),
+                const SizedBox(width: 4),
+              ],
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 160),
+                child: Text(
+                  label,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Colors.white, fontSize: 11),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
