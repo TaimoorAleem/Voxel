@@ -79,7 +79,7 @@ class PipelineDiagram extends StatelessWidget {
                           ),
                           output: const _Output(
                             icon: Icons.school_rounded,
-                            label: 'Six lesson facts',
+                            label: 'Fun facts',
                           ),
                         ),
                         const SizedBox(height: _rowGap),
