@@ -30,8 +30,7 @@ const _lightColor = kVoxelLight;
 // Asset path
 // ---------------------------------------------------------------------------
 const _rocketModelAssetPath = 'assets/models/saturn_v_-_nasa/scene.gltf';
-const _flameOuterModelAssetPath = 'assets/models/flame_cone.gltf';
-const _flameInnerModelAssetPath = 'assets/models/flame_inner.gltf';
+const _plumeModelAssetPath = 'assets/models/exhaust_plume.gltf';
 
 /// The plugin's iOS side shrinks GLTF children by 0.01; Android does not.
 const _iosPluginModelScaleCompensation = 100.0;
@@ -62,8 +61,12 @@ Vector3 _pluginScale(Vector3 raw, double modelExtent) {
   return raw;
 }
 
-/// Largest dimension of the flame cone models in glTF units (0.7 x 1 x 0.7).
-const _kConeModelExtent = 1.0;
+/// The exhaust plume model (tool/build_exhaust_plume.py) holds all five F-1
+/// plumes, in metres for the 1.8 m rocket, hanging below its origin, which
+/// is the plane of the outer cone apexes on the rocket axis. Its largest
+/// dimension is the plume length.
+const kPlumeModelExtent = kPlumeLength;
+const kPlumeLength = 0.9;
 
 /// Saturn V scene.gltf height in its own units (metres). Its world space
 /// bounds, after the Sketchfab node matrices, run from y = 0.069 (F-1 nozzle
@@ -76,9 +79,10 @@ const kRocketHeightMeters = 1.8;
 /// Raw scale applied to the Saturn V model (about 0.01625).
 const kRocketModelScale = kRocketHeightMeters / kSaturnModelHeight;
 
-/// Outer F-1 engines sit at (+/-3.39, +/-3.39) model units from the centre
-/// engine; the nozzle exit plane is at y = 0.069.
-const _kEngineOffsetModel = 3.39;
+/// Outer F-1 engines sit at (+/-3.50, +/-3.50) model units from the centre
+/// engine; the nozzle exit plane is at y = 0.069. The plume model is built
+/// from the same numbers.
+const kEngineOffsetModel = 3.50;
 const _kNozzleExitModelY = 0.069;
 
 // ---------------------------------------------------------------------------
@@ -107,15 +111,35 @@ enum LaunchPhase { ready, countdown, lifting, gone }
 
 const _kIdleBeforeCountdownSeconds = 1.0;
 
-/// Exhaust plumes use the 0.7 x 1 x 0.7 flame cones (apex up). The apex
-/// sits inside the engine bell so the visible plume starts nozzle wide and
-/// widens below the rocket.
-const _kFlameOuterLength = 0.9;
-const _kFlameOuterWidthScale = 0.2; // 0.14 m wide at the bottom
-const _kFlameOuterApexAboveNozzle = 0.3;
-const _kFlameInnerLength = 0.6;
-const _kFlameInnerWidthScale = 0.11;
-const _kFlameInnerApexAboveNozzle = 0.25;
+/// The plume apexes sit this far inside the engine bells, so the visible
+/// plume starts nozzle wide and widens below the rocket.
+const _kPlumeApexAboveNozzle = 0.3;
+
+/// Height of the plume model origin (the cone apexes) above the anchor for a
+/// rocket base at [rocketY] metres.
+double plumeApexHeight(double rocketY) =>
+    rocketY + _kNozzleExitModelY * kRocketModelScale + _kPlumeApexAboveNozzle;
+
+/// Transform of the plume node for a rocket base at [rocketY] metres: the
+/// apexes go inside the engine bells and the plume is stretched by
+/// [lengthFactor] along y.
+Matrix4 plumeTransform(double rocketY, double lengthFactor) =>
+    _ARRocketPageState._nodeTransform(
+      Vector3(0.0, plumeApexHeight(rocketY), 0.0),
+      Vector3(1.0, lengthFactor, 1.0),
+    );
+
+/// Plume length factor at [rocketY]: the ignition [ramp] (0..1) with a little
+/// random [flicker] (0..1). AR has no occlusion, so a plume longer than the
+/// gap to the pad would show through the floor: on the pad it splashes short
+/// and it stretches to full length as the rocket climbs.
+double plumeLengthFactor(double rocketY, double ramp, double flicker) {
+  final factor = ramp * (0.9 + 0.2 * flicker);
+  return math.min(
+    factor,
+    math.max(plumeApexHeight(rocketY) / kPlumeLength, 0.02),
+  );
+}
 
 /// Engines light with the countdown and build to full plume over this time.
 const _kIgnitionRampSeconds = 1.5;
@@ -262,22 +286,11 @@ class _ARRocketPageState extends State<ARRocketPage>
   bool _countdownCompleted = false;
   bool _liftoffTriggered = false;
   bool _engineStarted = false;
-  final List<ARNode> _flameOuterNodes = <ARNode>[];
-  final List<ARNode> _flameInnerNodes = <ARNode>[];
+
+  /// All five exhaust plumes, one node, so they move as one with the rocket.
+  ARNode? _plumeNode;
   bool _flamesVisible = false;
   final math.Random _flicker = math.Random();
-
-  /// Centre and four outer F-1 engines, in metres at the placed scale.
-  static final List<Vector3> _engineOffsets = () {
-    const d = _kEngineOffsetModel * kRocketModelScale;
-    return <Vector3>[
-      Vector3(0.0, 0.0, 0.0),
-      Vector3(d, 0.0, d),
-      Vector3(-d, 0.0, d),
-      Vector3(d, 0.0, -d),
-      Vector3(-d, 0.0, -d),
-    ];
-  }();
 
   final AudioPlayer _countdownPlayer = AudioPlayer();
   final AudioPlayer _enginePlayer = AudioPlayer();
@@ -296,7 +309,7 @@ class _ARRocketPageState extends State<ARRocketPage>
   static Matrix4 _nodeTransform(
     Vector3 position,
     Vector3 raw, {
-    double modelExtent = _kConeModelExtent,
+    double modelExtent = kPlumeModelExtent,
   }) => Matrix4.compose(
     position,
     Quaternion.identity(),
@@ -305,13 +318,6 @@ class _ARRocketPageState extends State<ARRocketPage>
 
   static Matrix4 get _hiddenTransform =>
       _nodeTransform(Vector3(0.0, 0.3, 0.0), Vector3.all(_kHiddenScale));
-
-  /// Creates an effect node that spawns invisible (tiny) at the pad.
-  static ARNode _hiddenEffectNode(String uri) => ARNode(
-    type: NodeType.localGLTF2,
-    uri: uri,
-    transformation: _hiddenTransform,
-  );
 
   @override
   void initState() {
@@ -687,15 +693,13 @@ class _ARRocketPageState extends State<ARRocketPage>
 
     try {
       if (rocketNode != null) objectManager?.removeNode(rocketNode);
-      for (final node in _effectNodes) {
-        objectManager?.removeNode(node);
-      }
+      final plume = _plumeNode;
+      if (plume != null) objectManager?.removeNode(plume);
       if (rocketAnchor != null) anchorManager?.removeAnchor(rocketAnchor);
     } catch (_) {
       // Ignore cleanup errors and return the UI to placement mode anyway.
     }
-    _flameOuterNodes.clear();
-    _flameInnerNodes.clear();
+    _plumeNode = null;
 
     await _countdownPlayer.stop();
     await _enginePlayer.stop();
@@ -729,11 +733,6 @@ class _ARRocketPageState extends State<ARRocketPage>
     });
     _sessionManager?.showPlanes(true);
   }
-
-  List<ARNode> get _effectNodes => <ARNode>[
-    ..._flameOuterNodes,
-    ..._flameInnerNodes,
-  ];
 
   // -------------------------------------------------------------------------
   // Launch animation
@@ -870,32 +869,25 @@ class _ARRocketPageState extends State<ARRocketPage>
     );
   }
 
-  /// Adds the exhaust plumes (outer and inner cone per F-1 engine), parked
-  /// invisible at the pad.
+  /// Adds the exhaust plume node (all five F-1 plumes in one model), parked
+  /// invisible at the pad. One node rather than one per cone: the vendored
+  /// plugin renders only the first of several nodes loaded from the same
+  /// glTF file, and a single node also cannot drift apart from the engines.
   Future<void> _addEffectNodes(ARPlaneAnchor anchor) async {
     final om = _objectManager;
     if (om == null) return;
 
-    _flameOuterNodes.clear();
-    _flameInnerNodes.clear();
-
-    Future<ARNode?> add(String uri) async {
-      final node = _hiddenEffectNode(uri);
-      final added = await om.addNode(node, planeAnchor: anchor) ?? false;
-      return added ? node : null;
-    }
-
-    for (var i = 0; i < _engineOffsets.length; i++) {
-      final outer = await add(_flameOuterModelAssetPath);
-      final inner = await add(_flameInnerModelAssetPath);
-      if (!mounted) return;
-      if (outer != null && inner != null) {
-        _flameOuterNodes.add(outer);
-        _flameInnerNodes.add(inner);
-      }
-    }
-    // A launch that started while these were loading picks them up on its
-    // next tick.
+    _plumeNode = null;
+    final node = ARNode(
+      type: NodeType.localGLTF2,
+      uri: _plumeModelAssetPath,
+      transformation: _hiddenTransform,
+    );
+    final added = await om.addNode(node, planeAnchor: anchor) ?? false;
+    if (!mounted || _rocketAnchor != anchor) return;
+    if (added) _plumeNode = node;
+    // A launch that started while this was loading picks it up on its next
+    // tick.
   }
 
   void _hideEffects() {
@@ -904,9 +896,7 @@ class _ARRocketPageState extends State<ARRocketPage>
 
   void _hideFlames() {
     _flamesVisible = false;
-    for (final node in <ARNode>[..._flameOuterNodes, ..._flameInnerNodes]) {
-      node.transform = _hiddenTransform;
-    }
+    _plumeNode?.transform = _hiddenTransform;
   }
 
   /// Plume length factor while the engines build up thrust after ignition.
@@ -916,50 +906,11 @@ class _ARRocketPageState extends State<ARRocketPage>
     return (0.25 + 0.75 * t).clamp(0.25, 1.0).toDouble();
   }
 
-  /// Positions a flame cone (apex up) so its apex sits [apexAboveNozzle]
-  /// metres inside the engine bell and it hangs up to [length] metres below
-  /// that, with a little random flicker in length.
-  Matrix4 _flameTransform(
-    Vector3 engine,
-    double rocketY,
-    double length,
-    double widthScale,
-    double apexAboveNozzle,
-  ) {
-    final apexY =
-        rocketY + _kNozzleExitModelY * kRocketModelScale + apexAboveNozzle;
-    // AR has no occlusion, so a plume longer than the gap to the pad would
-    // show through the floor: on the pad it splashes short and wide, and it
-    // stretches to full length as the rocket climbs.
-    final flickered = math.min(
-      length * _ignitionRamp * (0.9 + 0.2 * _flicker.nextDouble()),
-      math.max(apexY, 0.02),
-    );
-    return _nodeTransform(
-      Vector3(engine.x, apexY - flickered, engine.z),
-      Vector3(widthScale, flickered, widthScale),
-    );
-  }
-
   void _updateFlameTransforms(double rocketY) {
-    final count = math.min(_flameOuterNodes.length, _engineOffsets.length);
-    for (var i = 0; i < count; i++) {
-      final engine = _engineOffsets[i];
-      _flameOuterNodes[i].transform = _flameTransform(
-        engine,
-        rocketY,
-        _kFlameOuterLength,
-        _kFlameOuterWidthScale,
-        _kFlameOuterApexAboveNozzle,
-      );
-      _flameInnerNodes[i].transform = _flameTransform(
-        engine,
-        rocketY,
-        _kFlameInnerLength,
-        _kFlameInnerWidthScale,
-        _kFlameInnerApexAboveNozzle,
-      );
-    }
+    _plumeNode?.transform = plumeTransform(
+      rocketY,
+      plumeLengthFactor(rocketY, _ignitionRamp, _flicker.nextDouble()),
+    );
   }
 
   /// The roar fades as the rocket climbs away from the camera.

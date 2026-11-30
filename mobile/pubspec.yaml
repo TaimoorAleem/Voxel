@@ -37,10 +37,8 @@ flutter:
     - assets/models/dot.gltf
     - assets/models/flame_sprite.gltf
     - assets/models/flame_sprite.png
-    - assets/models/flame_cone.gltf
-    - assets/models/flame_cone.bin
-    - assets/models/flame_inner.gltf
-    - assets/models/flame_inner.bin
+    - assets/models/exhaust_plume.gltf
+    - assets/models/exhaust_plume.bin
     - assets/models/flashcards/
     - assets/models/saturn_v_-_nasa/
     - assets/models/saturn_v_-_nasa/textures/

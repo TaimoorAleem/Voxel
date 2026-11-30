@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -71,7 +72,8 @@ void main() {
     // to the glTF, so embedded base64 buffers never load and the model is
     // silently missing.
     final pubspec = File('pubspec.yaml').readAsStringSync();
-    for (final name in ['flame_cone', 'flame_inner']) {
+    for (final name in ['exhaust_plume']) {
+      expect(pubspec, contains('assets/models/$name.gltf'), reason: name);
       final gltf =
           jsonDecode(File('assets/models/$name.gltf').readAsStringSync())
               as Map<String, dynamic>;
@@ -82,6 +84,94 @@ void main() {
         expect(pubspec, contains('assets/models/$uri'), reason: uri);
       }
     }
+  });
+
+  test(
+    'exhaust plume model sits on the five F-1 engines of the 1.8 m rocket',
+    () {
+      final gltf =
+          jsonDecode(
+                File('assets/models/exhaust_plume.gltf').readAsStringSync(),
+              )
+              as Map<String, dynamic>;
+      final nodes = (gltf['nodes'] as List).cast<Map<String, dynamic>>();
+      final accessors = (gltf['accessors'] as List)
+          .cast<Map<String, dynamic>>();
+
+      // Five outer and five inner cones, one node each.
+      expect(nodes, hasLength(10));
+      final d = kEngineOffsetModel * kRocketModelScale;
+      final engines = <(double, double)>{
+        (0, 0),
+        (d, d),
+        (-d, d),
+        (d, -d),
+        (-d, -d),
+      };
+      for (final mesh in [0, 1]) {
+        final placed = nodes.where((n) => n['mesh'] == mesh).map((n) {
+          final t = (n['translation'] as List).cast<num>();
+          return (t[0].toDouble(), t[2].toDouble());
+        });
+        for (final (x, z) in placed) {
+          expect(
+            engines.any(
+              (e) => (e.$1 - x).abs() < 1e-6 && (e.$2 - z).abs() < 1e-6,
+            ),
+            isTrue,
+            reason: 'cone of mesh $mesh at ($x, $z) is not on an engine',
+          );
+        }
+        expect(placed, hasLength(5));
+      }
+
+      // Every cone hangs below the origin and the longest one is kPlumeLength,
+      // the model's largest dimension (what the plugin scales by).
+      var minY = 0.0;
+      var maxY = double.negativeInfinity;
+      var widest = 0.0;
+      for (final a in accessors.where(
+        (a) => a['type'] == 'VEC3' && a['min'] != null,
+      )) {
+        final lo = (a['min'] as List).cast<num>();
+        final hi = (a['max'] as List).cast<num>();
+        if (hi[1] > 0.5) continue; // normals
+        minY = math.min(minY, lo[1].toDouble());
+        maxY = math.max(maxY, hi[1].toDouble());
+        widest = math.max(widest, 2 * d + (hi[0] - lo[0]).toDouble());
+      }
+      expect(maxY, lessThanOrEqualTo(0.0));
+      expect(minY, closeTo(-kPlumeLength, 1e-9));
+      expect(widest, lessThan(kPlumeModelExtent));
+      expect(
+        (gltf['asset'] as Map)['extras']['largestExtentMeters'],
+        closeTo(kPlumeModelExtent, 1e-9),
+      );
+    },
+  );
+
+  test('plume follows the engines and never pokes through the pad', () {
+    final nozzle = 0.069 * kRocketModelScale;
+    // Apexes a little way up inside the engine bells.
+    expect(plumeApexHeight(0.0), closeTo(nozzle + 0.3, 1e-9));
+    expect(plumeApexHeight(2.5), closeTo(2.5 + nozzle + 0.3, 1e-9));
+
+    // On the pad the plume is clipped to the gap between apex and floor.
+    final onPad = plumeLengthFactor(0.0, 1.0, 1.0);
+    expect(onPad * kPlumeLength, closeTo(plumeApexHeight(0.0), 1e-9));
+    // In the climb it is the ramp with flicker, up to 10% over full length.
+    expect(plumeLengthFactor(3.0, 1.0, 0.0), closeTo(0.9, 1e-9));
+    expect(plumeLengthFactor(3.0, 1.0, 1.0), closeTo(1.1, 1e-9));
+    expect(plumeLengthFactor(3.0, 0.25, 0.5), closeTo(0.25, 1e-9));
+
+    // The node transform: apex plane on the rocket axis, y stretched only.
+    final t = plumeTransform(1.0, 0.8);
+    expect(t.getTranslation().x, 0.0);
+    expect(t.getTranslation().z, 0.0);
+    expect(t.getTranslation().y, closeTo(plumeApexHeight(1.0), 1e-9));
+    final scale = t.getMaxScaleOnAxis();
+    expect(scale, closeTo(kPlumeModelExtent, 1e-9), reason: 'x and z');
+    expect(t.entry(1, 1), closeTo(0.8 * kPlumeModelExtent, 1e-9));
   });
 
   test('placed Saturn V is about as tall as a person', () {

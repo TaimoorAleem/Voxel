@@ -1,0 +1,315 @@
+{
+  "asset": {
+    "version": "2.0",
+    "generator": "Voxel tool/build_exhaust_plume.py",
+    "extras": {
+      "largestExtentMeters": 0.9,
+      "lengthMeters": 0.9
+    }
+  },
+  "scene": 0,
+  "scenes": [
+    {
+      "nodes": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "mesh": 0,
+      "translation": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "mesh": 0,
+      "translation": [
+        0.05687717239200108,
+        0.0,
+        0.05687717239200108
+      ]
+    },
+    {
+      "mesh": 0,
+      "translation": [
+        -0.05687717239200108,
+        0.0,
+        0.05687717239200108
+      ]
+    },
+    {
+      "mesh": 0,
+      "translation": [
+        0.05687717239200108,
+        0.0,
+        -0.05687717239200108
+      ]
+    },
+    {
+      "mesh": 0,
+      "translation": [
+        -0.05687717239200108,
+        0.0,
+        -0.05687717239200108
+      ]
+    },
+    {
+      "mesh": 1,
+      "translation": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "mesh": 1,
+      "translation": [
+        0.05687717239200108,
+        0.0,
+        0.05687717239200108
+      ]
+    },
+    {
+      "mesh": 1,
+      "translation": [
+        -0.05687717239200108,
+        0.0,
+        0.05687717239200108
+      ]
+    },
+    {
+      "mesh": 1,
+      "translation": [
+        0.05687717239200108,
+        0.0,
+        -0.05687717239200108
+      ]
+    },
+    {
+      "mesh": 1,
+      "translation": [
+        -0.05687717239200108,
+        0.0,
+        -0.05687717239200108
+      ]
+    }
+  ],
+  "meshes": [
+    {
+      "name": "OuterPlume",
+      "primitives": [
+        {
+          "attributes": {
+            "POSITION": 0,
+            "NORMAL": 1
+          },
+          "indices": 2,
+          "material": 0,
+          "mode": 4
+        }
+      ]
+    },
+    {
+      "name": "InnerPlume",
+      "primitives": [
+        {
+          "attributes": {
+            "POSITION": 3,
+            "NORMAL": 4
+          },
+          "indices": 5,
+          "material": 1,
+          "mode": 4
+        }
+      ]
+    }
+  ],
+  "materials": [
+    {
+      "name": "FlameMaterial",
+      "pbrMetallicRoughness": {
+        "baseColorFactor": [
+          1.0,
+          0.45,
+          0.05,
+          0.9
+        ],
+        "metallicFactor": 0.0,
+        "roughnessFactor": 0.7
+      },
+      "emissiveFactor": [
+        1.0,
+        0.35,
+        0.05
+      ],
+      "alphaMode": "BLEND",
+      "doubleSided": true
+    },
+    {
+      "name": "FlameInnerMaterial",
+      "pbrMetallicRoughness": {
+        "baseColorFactor": [
+          1.0,
+          0.96,
+          0.72,
+          0.95
+        ],
+        "metallicFactor": 0.0,
+        "roughnessFactor": 0.7
+      },
+      "emissiveFactor": [
+        1.0,
+        0.88,
+        0.45
+      ],
+      "alphaMode": "BLEND",
+      "doubleSided": true
+    }
+  ],
+  "buffers": [
+    {
+      "byteLength": 1008,
+      "uri": "exhaust_plume.bin"
+    }
+  ],
+  "bufferViews": [
+    {
+      "buffer": 0,
+      "byteOffset": 0,
+      "byteLength": 204,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 204,
+      "byteLength": 204,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 408,
+      "byteLength": 96,
+      "target": 34963
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 504,
+      "byteLength": 204,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 708,
+      "byteLength": 204,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 912,
+      "byteLength": 96,
+      "target": 34963
+    }
+  ],
+  "accessors": [
+    {
+      "bufferView": 0,
+      "componentType": 5126,
+      "count": 17,
+      "type": "VEC3",
+      "min": [
+        -0.07,
+        -0.9,
+        -0.07
+      ],
+      "max": [
+        0.07,
+        0.0,
+        0.07
+      ]
+    },
+    {
+      "bufferView": 1,
+      "componentType": 5126,
+      "count": 17,
+      "type": "VEC3",
+      "min": [
+        -0.9969889629624743,
+        0.07754358600819246,
+        -0.9969889629624743
+      ],
+      "max": [
+        0.9969889629624743,
+        1.0,
+        0.9969889629624743
+      ]
+    },
+    {
+      "bufferView": 2,
+      "componentType": 5123,
+      "count": 48,
+      "type": "SCALAR",
+      "min": [
+        0
+      ],
+      "max": [
+        16
+      ]
+    },
+    {
+      "bufferView": 3,
+      "componentType": 5126,
+      "count": 17,
+      "type": "VEC3",
+      "min": [
+        -0.0385,
+        -0.65,
+        -0.0385
+      ],
+      "max": [
+        0.0385,
+        -0.05,
+        0.0385
+      ]
+    },
+    {
+      "bufferView": 4,
+      "componentType": 5126,
+      "count": 17,
+      "type": "VEC3",
+      "min": [
+        -0.99794765495861,
+        0.06403497452651082,
+        -0.99794765495861
+      ],
+      "max": [
+        0.99794765495861,
+        1.0,
+        0.99794765495861
+      ]
+    },
+    {
+      "bufferView": 5,
+      "componentType": 5123,
+      "count": 48,
+      "type": "SCALAR",
+      "min": [
+        0
+      ],
+      "max": [
+        16
+      ]
+    }
+  ]
+}
