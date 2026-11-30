@@ -269,30 +269,6 @@ class _ModeCard extends StatelessWidget {
                 ),
               ),
             ),
-            Container(
-              color: highlighted ? const Color(0xFF0353E9) : kIbmBlue,
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-              child: const Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'START',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 1.6,
-                      ),
-                    ),
-                  ),
-                  Icon(
-                    Icons.arrow_forward_rounded,
-                    color: Colors.white,
-                    size: 15,
-                  ),
-                ],
-              ),
-            ),
           ],
         ),
       ),

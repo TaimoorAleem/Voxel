@@ -64,6 +64,7 @@ class PipelineDiagram extends StatelessWidget {
                                   icon: Icons.account_tree_rounded,
                                   title: 'Langflow',
                                   subtitle: 'Voxel Facts flow',
+                                  ibm: true,
                                 ),
                               ),
                               _Arrow(),
