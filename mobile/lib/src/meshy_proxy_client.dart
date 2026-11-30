@@ -308,6 +308,8 @@ class SavedModel {
     required this.glbUrl,
     this.facts = const <String>[],
     this.factsSource,
+    this.createdAt,
+    this.localFileUri,
   });
 
   final String id;
@@ -317,6 +319,26 @@ class SavedModel {
   final String glbUrl;
   final List<String> facts;
   final String? factsSource;
+
+  /// ISO 8601 time the server saved the model, if known.
+  final String? createdAt;
+
+  /// `file://` URI of the copy saved on this phone, if there is one.
+  final String? localFileUri;
+
+  /// What the AR view should load: the phone copy when there is one,
+  /// otherwise the server URL.
+  String get placementUrl => localFileUri ?? glbUrl;
+
+  SavedModel withLocalFile(String? fileUri) => SavedModel(
+    id: id,
+    prompt: prompt,
+    glbUrl: glbUrl,
+    facts: facts,
+    factsSource: factsSource,
+    createdAt: createdAt,
+    localFileUri: fileUri,
+  );
 
   static SavedModel? fromJson(
     Map<String, dynamic> json, {
@@ -329,6 +351,7 @@ class SavedModel {
       return null;
     }
     final facts = json['facts'];
+    final createdAt = json['createdAt'];
     return SavedModel(
       id: id,
       prompt: prompt,
@@ -337,6 +360,7 @@ class SavedModel {
           ? facts.whereType<String>().toList(growable: false)
           : const <String>[],
       factsSource: json['factsSource'] as String?,
+      createdAt: createdAt is String ? createdAt : null,
     );
   }
 }
