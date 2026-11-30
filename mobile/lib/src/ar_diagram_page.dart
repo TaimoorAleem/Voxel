@@ -855,13 +855,6 @@ class _StatusCard extends StatelessWidget {
                       ),
                     ),
                   ),
-                  const SizedBox(width: 10),
-                  _Chip(
-                    label: _surfaceLabel,
-                    icon: planeCount > 0
-                        ? Icons.check_circle_outline_rounded
-                        : Icons.camera_alt_outlined,
-                  ),
                 ],
               ),
               const SizedBox(height: 4),
@@ -873,6 +866,13 @@ class _StatusCard extends StatelessWidget {
                   color: Colors.white.withValues(alpha: 0.9),
                   fontSize: 12,
                 ),
+              ),
+              const SizedBox(height: 6),
+              _Chip(
+                label: _surfaceLabel,
+                icon: planeCount > 0
+                    ? Icons.check_circle_outline_rounded
+                    : Icons.camera_alt_outlined,
               ),
               if (primaryActionLabel != null) ...[
                 const SizedBox(height: 8),
