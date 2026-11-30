@@ -43,7 +43,7 @@ class HandTracker(
 ) {
     private val TAG = "HandTracker"
 
-    private var handLandmarker: HandLandmarker? = null
+    @Volatile private var handLandmarker: HandLandmarker? = null
     private var workerThread: HandlerThread? = null
     private var workerHandler: Handler? = null
 
@@ -147,7 +147,10 @@ class HandTracker(
         try {
             val bitmap = yuvToDownscaledBitmap(image)
             image.close()
-            val landmarker = handLandmarker ?: run {
+            // Skip frames queued before a close(); the landmarker is released
+            // on this thread right after them.
+            val landmarker = handLandmarker
+            if (!running || landmarker == null) {
                 inFlight.set(false)
                 return
             }
@@ -285,15 +288,24 @@ class HandTracker(
 
     fun close() {
         running = false
-        try {
-            handLandmarker?.close()
-        } catch (e: Exception) {
-            Log.e(TAG, "Error closing hand landmarker", e)
-        }
+        val landmarker = handLandmarker
+        val handler = workerHandler
+        val thread = workerThread
         handLandmarker = null
-        workerThread?.quitSafely()
-        workerThread = null
         workerHandler = null
-        inFlight.set(false)
+        workerThread = null
+        // Release the landmarker on the worker thread, after any frame it is
+        // still detecting. Closing it from the caller's thread while the worker
+        // is inside detectAsync freed native memory in use and crashed the app.
+        val release = Runnable {
+            try {
+                landmarker?.close()
+            } catch (e: Throwable) {
+                Log.e(TAG, "Error closing hand landmarker", e)
+            }
+            thread?.quitSafely()
+            inFlight.set(false)
+        }
+        if (handler == null || !handler.post(release)) release.run()
     }
 }
