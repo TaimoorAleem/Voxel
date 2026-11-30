@@ -65,6 +65,24 @@ void main() {
     expect(height, closeTo(kSaturnModelHeight, 0.01));
   });
 
+  test('launch effect models load on Android (no data: URI buffers)', () {
+    // SceneView's resource loader resolves every buffer uri as a file next
+    // to the glTF, so embedded base64 buffers never load and the model is
+    // silently missing.
+    final pubspec = File('pubspec.yaml').readAsStringSync();
+    for (final name in ['flame_cone', 'flame_inner', 'smoke_plume', 'cloud']) {
+      final gltf = jsonDecode(
+        File('assets/models/$name.gltf').readAsStringSync(),
+      ) as Map<String, dynamic>;
+      for (final buffer in (gltf['buffers'] as List).cast<Map>()) {
+        final uri = buffer['uri'] as String;
+        expect(uri, isNot(startsWith('data:')), reason: name);
+        expect(File('assets/models/$uri').existsSync(), isTrue, reason: uri);
+        expect(pubspec, contains('assets/models/$uri'), reason: uri);
+      }
+    }
+  });
+
   test('placed Saturn V is about as tall as a person', () {
     expect(kRocketModelScale * kSaturnModelHeight, closeTo(1.8, 1e-9));
     expect(kRocketHeightMeters, inInclusiveRange(1.6, 2.0));
