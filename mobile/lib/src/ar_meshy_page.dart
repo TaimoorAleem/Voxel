@@ -18,6 +18,7 @@ import 'package:vector_math/vector_math_64.dart' hide Colors;
 
 import 'hand_gesture_interpreter.dart';
 import 'meshy_proxy_client.dart';
+import 'model_cache.dart';
 import 'model_gestures.dart';
 import 'voxel_ui.dart';
 
@@ -114,6 +115,9 @@ class _ARMeshyPageState extends State<ARMeshyPage> with WidgetsBindingObserver {
   String? _libraryError;
   int _libraryToken = 0;
 
+  /// Phone copies of the saved models, for when the server is down.
+  final ModelCache _modelCache = ModelCache.instance;
+
   // Hand and touch gestures for the placed model.
   final HandGestureInterpreter _handInterpreter = HandGestureInterpreter();
   late final TwoFingerPinchTracker _touchPinch = TwoFingerPinchTracker(
@@ -179,29 +183,51 @@ class _ARMeshyPageState extends State<ARMeshyPage> with WidgetsBindingObserver {
   }
 
   /// Fetches the saved model library. Returns the models, or null if the
-  /// server could not be reached (the panel then shows the error).
+  /// server could not be reached. Offline, the panel shows the models saved
+  /// on this phone, or the error if there are none.
   Future<List<SavedModel>?> _loadSavedModels() async {
     final client = _meshyClient;
     if (client == null) return null;
     final token = ++_libraryToken;
     if (!_libraryLoading) setState(() => _libraryLoading = true);
+    List<SavedModel> models;
     try {
-      final models = await client.listSavedModels();
-      if (!mounted || token != _libraryToken) return models;
-      setState(() {
-        _savedModels = models;
-        _libraryError = null;
-        _libraryLoading = false;
-      });
-      return models;
+      models = await client.listSavedModels();
     } catch (error) {
+      final cached = await _modelCache.offlineModels();
       if (!mounted || token != _libraryToken) return null;
       setState(() {
         _libraryLoading = false;
         _libraryError = _normalizeGenerationError(error);
+        _savedModels = cached;
       });
       return null;
     }
+    final withCopies = await _modelCache.withLocalCopies(models);
+    if (!mounted || token != _libraryToken) return models;
+    setState(() {
+      _savedModels = withCopies;
+      _libraryError = null;
+      _libraryLoading = false;
+    });
+    // Copy new models to the phone in the background.
+    unawaited(_modelCache.sync(models, onCached: _handleModelCached));
+    return models;
+  }
+
+  /// A background download finished: mark that model as saved on the phone.
+  void _handleModelCached(SavedModel cached) {
+    if (!mounted || _libraryError != null) return;
+    final index = _savedModels.indexWhere((model) => model.id == cached.id);
+    if (index < 0) return;
+    setState(() {
+      _savedModels = <SavedModel>[
+        for (var i = 0; i < _savedModels.length; i++)
+          i == index
+              ? _savedModels[i].withLocalFile(cached.localFileUri)
+              : _savedModels[i],
+      ];
+    });
   }
 
   /// The server saves a finished model to the library after downloading
@@ -412,8 +438,13 @@ class _ARMeshyPageState extends State<ARMeshyPage> with WidgetsBindingObserver {
         return;
       }
 
+      // Phone copies of saved models load from a file:// URI. On Android the
+      // plugin passes the uri of both types straight to SceneView, which
+      // reads file:// URIs from disk and downloads http(s) ones.
       final node = ARNode(
-        type: NodeType.webGLB,
+        type: modelUrl.startsWith('file://')
+            ? NodeType.fileSystemAppFolderGLB
+            : NodeType.webGLB,
         uri: modelUrl,
         scale: Vector3.all(_generatedModelScale),
         position: Vector3(0.0, 0.01, 0.0),
@@ -650,9 +681,16 @@ class _ARMeshyPageState extends State<ARMeshyPage> with WidgetsBindingObserver {
 
   /// Shows a saved model right away. A generation already running keeps
   /// going and replaces it when it finishes.
+  /// Loads the phone copy when there is one, so it works without the server.
   Future<void> _useSavedModel(SavedModel model) async {
+    final localUri =
+        model.localFileUri ?? await _modelCache.localFileUriFor(model.id);
+    if (!mounted) return;
+    if (localUri != null && model.localFileUri == null) {
+      _handleModelCached(model.withLocalFile(localUri));
+    }
     await _activateModel(
-      url: model.glbUrl,
+      url: localUri ?? model.glbUrl,
       prompt: model.prompt,
       facts: model.facts,
       factsSource: model.factsSource,
@@ -1081,7 +1119,11 @@ class _ARMeshyPageState extends State<ARMeshyPage> with WidgetsBindingObserver {
                       .clamp(72.0, double.infinity)
                       .toDouble();
                   final showLibrary = !keyboardOpen;
-                  const libraryReserve = 76.0;
+                  // Taller while it shows the offline note.
+                  final libraryReserve =
+                      _libraryError != null && _savedModels.isNotEmpty
+                      ? 90.0
+                      : 76.0;
                   const factsTop = 56.0;
                   final factsMaxHeight =
                       (constraints.maxHeight -
@@ -1505,8 +1547,14 @@ class MeshyPromptPanel extends StatelessWidget {
   }
 }
 
+/// Shown above the library list when the server is down and the models
+/// come from the copies saved on this phone.
+const kOfflineLibraryNote =
+    'Server offline. Showing models saved on this phone.';
+
 /// The saved model library. Always visible on the generator screen, with
 /// loading, empty and offline states so it never silently disappears.
+/// With an [error] and [models], the models are the phone copies.
 class ModelLibraryPanel extends StatelessWidget {
   const ModelLibraryPanel({
     super.key,
@@ -1524,7 +1572,8 @@ class ModelLibraryPanel extends StatelessWidget {
   /// Why the library could not be fetched (for example the server is off).
   final String? error;
 
-  /// GLB URL of the model on screen, highlighted in the list.
+  /// GLB URL (server or phone copy) of the model on screen, highlighted in
+  /// the list.
   final String? activeUrl;
   final ValueChanged<SavedModel>? onSelect;
   final VoidCallback? onRefresh;
@@ -1593,6 +1642,36 @@ class ModelLibraryPanel extends StatelessWidget {
                 ],
               ),
             ),
+            if (error != null && models.isNotEmpty)
+              SizedBox(
+                height: 14,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.cloud_off_rounded,
+                      size: 11,
+                      color: Colors.white54,
+                    ),
+                    const SizedBox(width: 5),
+                    Flexible(
+                      child: Tooltip(
+                        message: error!,
+                        child: Text(
+                          kOfflineLibraryNote,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: Colors.white.withValues(alpha: 0.7),
+                            fontSize: 10,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                  ],
+                ),
+              ),
             SizedBox(height: 30, child: _body()),
           ],
         ),
@@ -1613,8 +1692,14 @@ class ModelLibraryPanel extends StatelessWidget {
           return Center(
             child: _ChipButton(
               label: model.prompt,
-              icon: Icons.view_in_ar_rounded,
-              selected: model.glbUrl == activeUrl,
+              // A check once the model is saved on this phone.
+              icon: model.localFileUri != null
+                  ? Icons.offline_pin_rounded
+                  : Icons.view_in_ar_rounded,
+              selected:
+                  activeUrl != null &&
+                  (model.glbUrl == activeUrl ||
+                      model.localFileUri == activeUrl),
               onTap: onSelect == null ? null : () => onSelect!(model),
             ),
           );

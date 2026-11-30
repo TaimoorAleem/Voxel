@@ -109,6 +109,44 @@ void main() {
     expect(find.byTooltip('Refresh library'), findsOneWidget);
   });
 
+  testWidgets('offline library shows the models saved on this phone', (
+    WidgetTester tester,
+  ) async {
+    SavedModel? picked;
+    const cached = SavedModel(
+      id: 'p1',
+      prompt: 'a red panda',
+      glbUrl: 'http://localhost:8080/models/p1.glb',
+      facts: <String>['Red pandas eat bamboo.'],
+      localFileUri: 'file:///data/voxel_models/p1.glb',
+    );
+    await tester.pumpWidget(
+      _host(
+        ModelLibraryPanel(
+          models: const <SavedModel>[cached],
+          error: 'Cannot reach the Voxel server at http://localhost:8080.',
+          activeUrl: cached.localFileUri,
+          onSelect: (model) => picked = model,
+          onRefresh: () {},
+        ),
+      ),
+    );
+
+    expect(find.text('MODEL LIBRARY (1)'), findsOneWidget);
+    expect(find.text(kOfflineLibraryNote), findsOneWidget);
+    expect(
+      find.text("Can't reach the Voxel server. Tap refresh to try again."),
+      findsNothing,
+    );
+    expect(find.byIcon(Icons.offline_pin_rounded), findsOneWidget);
+    expect(find.byTooltip('Refresh library'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.text('a red panda'));
+    expect(picked?.placementUrl, 'file:///data/voxel_models/p1.glb');
+    expect(picked?.facts, <String>['Red pandas eat bamboo.']);
+    expect(kOfflineLibraryNote.contains(' - '), isFalse);
+  });
+
   testWidgets('facts panel shows watsonx badge and facts', (
     WidgetTester tester,
   ) async {
