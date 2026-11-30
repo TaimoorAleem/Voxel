@@ -41,7 +41,7 @@ class HomePage extends StatelessWidget {
           SafeArea(
             child: LayoutBuilder(
               builder: (context, constraints) {
-                const pad = EdgeInsets.fromLTRB(18, 12, 18, 12);
+                const pad = EdgeInsets.fromLTRB(16, 8, 16, 8);
                 final wide = constraints.maxWidth >= 760;
                 final modes = _ModeCards(onOpen: (m) => _open(context, m));
                 return SingleChildScrollView(
@@ -60,35 +60,38 @@ class HomePage extends StatelessWidget {
                           ? [
                               IntrinsicHeight(
                                 child: Row(
-                                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
                                   children: [
                                     Expanded(
-                                      flex: 11,
+                                      flex: 3,
                                       child: Column(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.spaceBetween,
                                         crossAxisAlignment:
                                             CrossAxisAlignment.stretch,
                                         children: [
                                           const _Intro(),
-                                          const SizedBox(height: 12),
-                                          Expanded(child: modes),
+                                          const SizedBox(height: 8),
+                                          modes,
                                         ],
                                       ),
                                     ),
-                                    const SizedBox(width: 14),
-                                    const Expanded(flex: 8, child: _IbmPanel()),
+                                    const SizedBox(width: 12),
+                                    const Expanded(flex: 2, child: _IbmPanel()),
                                   ],
                                 ),
                               ),
-                              const SizedBox(height: 12),
+                              const SizedBox(height: 8),
                               const PipelineDiagram(),
                             ]
                           : [
                               const _Intro(),
-                              const SizedBox(height: 12),
+                              const SizedBox(height: 8),
                               modes,
-                              const SizedBox(height: 12),
+                              const SizedBox(height: 8),
                               const _IbmPanel(),
-                              const SizedBox(height: 12),
+                              const SizedBox(height: 8),
                               const PipelineDiagram(),
                             ],
                     ),
@@ -117,43 +120,43 @@ class _Intro extends StatelessWidget {
       children: [
         Wrap(
           crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 14,
-          runSpacing: 4,
+          spacing: 12,
+          runSpacing: 2,
           children: [
             Text(
               'VOXEL',
               style: TextStyle(
                 color: kVoxelPrimary,
-                fontSize: 34,
+                fontSize: 26,
                 height: 1.0,
                 fontWeight: FontWeight.w900,
-                letterSpacing: 6,
+                letterSpacing: 5,
                 shadows: [
                   Shadow(
                     color: kVoxelPrimary.withValues(alpha: 0.55),
-                    blurRadius: 18,
+                    blurRadius: 16,
                   ),
                 ],
               ),
             ),
-            Text(
+            const Text(
               kVoxelTagline,
-              style: const TextStyle(
+              style: TextStyle(
                 color: Colors.white,
-                fontSize: 15,
+                fontSize: 13,
                 fontWeight: FontWeight.w700,
-                letterSpacing: 0.4,
+                letterSpacing: 0.3,
               ),
             ),
           ],
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 4),
         Text(
           kVoxelDescription,
           style: TextStyle(
             color: kVoxelLight.withValues(alpha: 0.92),
-            fontSize: 13,
-            height: 1.4,
+            fontSize: 12,
+            height: 1.3,
           ),
         ),
       ],
@@ -172,22 +175,39 @@ class _ModeCards extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return IntrinsicHeight(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (var i = 0; i < kModes.length; i++) ...[
-            if (i > 0) const SizedBox(width: 10),
-            Expanded(
-              child: _ModeCard(
-                info: kModes[i],
-                highlighted: i == 0,
-                onTap: () => onOpen(kModes[i].mode),
-              ),
-            ),
-          ],
-        ],
-      ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          kModesHeading,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            color: kVoxelPrimary.withValues(alpha: 0.8),
+            fontSize: 9.5,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 1.3,
+          ),
+        ),
+        const SizedBox(height: 5),
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var i = 0; i < kModes.length; i++) ...[
+                if (i > 0) const SizedBox(width: 8),
+                Expanded(
+                  child: _ModeCard(
+                    info: kModes[i],
+                    highlighted: i == 0,
+                    onTap: () => onOpen(kModes[i].mode),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
@@ -229,15 +249,15 @@ class _ModeCard extends StatelessWidget {
           children: [
             Expanded(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
+                padding: const EdgeInsets.fromLTRB(10, 9, 10, 7),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(
                       children: [
                         Container(
-                          width: 32,
-                          height: 32,
+                          width: 28,
+                          height: 28,
                           decoration: BoxDecoration(
                             color: kVoxelPrimary.withValues(alpha: 0.12),
                             border: Border.all(
@@ -245,41 +265,45 @@ class _ModeCard extends StatelessWidget {
                             ),
                             borderRadius: BorderRadius.circular(6),
                           ),
-                          child: Icon(info.icon, color: kVoxelPrimary, size: 18),
+                          child: Icon(
+                            info.icon,
+                            color: kVoxelPrimary,
+                            size: 16,
+                          ),
                         ),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            info.tag,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: kVoxelPrimary.withValues(alpha: 0.85),
-                              fontSize: 10,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: 1.2,
+                            info.title,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 13.5,
+                              height: 1.15,
+                              fontWeight: FontWeight.w800,
                             ),
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 5),
                     Text(
-                      info.title,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 15,
-                        height: 1.2,
-                        fontWeight: FontWeight.w800,
+                      info.tag,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: kVoxelPrimary.withValues(alpha: 0.85),
+                        fontSize: 9,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 1.2,
                       ),
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 2),
                     Text(
                       info.subtitle,
                       style: TextStyle(
                         color: kVoxelLight.withValues(alpha: 0.85),
-                        fontSize: 12,
-                        height: 1.35,
+                        fontSize: 11,
+                        height: 1.3,
                       ),
                     ),
                   ],
@@ -288,7 +312,7 @@ class _ModeCard extends StatelessWidget {
             ),
             Container(
               color: kVoxelPrimary.withValues(alpha: highlighted ? 0.95 : 0.85),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
               child: const Row(
                 children: [
                   Expanded(
@@ -296,7 +320,7 @@ class _ModeCard extends StatelessWidget {
                       'START',
                       style: TextStyle(
                         color: Colors.black,
-                        fontSize: 12,
+                        fontSize: 11,
                         fontWeight: FontWeight.w800,
                         letterSpacing: 1.6,
                       ),
@@ -305,7 +329,7 @@ class _ModeCard extends StatelessWidget {
                   Icon(
                     Icons.arrow_forward_rounded,
                     color: Colors.black,
-                    size: 16,
+                    size: 15,
                   ),
                 ],
               ),
@@ -338,33 +362,33 @@ class _IbmPanel extends StatelessWidget {
         ),
       ),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
+            const Row(
               children: [
-                const IbmMark(),
-                const SizedBox(width: 10),
+                IbmMark(fontSize: 12),
+                SizedBox(width: 8),
                 Expanded(
                   child: Text(
                     kIbmHeading,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                       color: Colors.white,
-                      fontSize: 13,
+                      fontSize: 11.5,
                       fontWeight: FontWeight.w800,
-                      letterSpacing: 1.2,
+                      letterSpacing: 1.1,
                     ),
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 8),
             for (var i = 0; i < kIbmFacts.length; i++) ...[
-              if (i > 0) const SizedBox(height: 10),
+              if (i > 0) const SizedBox(height: 7),
               _IbmFactRow(fact: kIbmFacts[i]),
             ],
           ],
@@ -414,16 +438,16 @@ class _IbmFactRow extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Container(
-          width: 28,
-          height: 28,
+          width: 24,
+          height: 24,
           decoration: BoxDecoration(
             color: kIbmBlue.withValues(alpha: 0.22),
             border: Border.all(color: kIbmBlue),
             borderRadius: BorderRadius.circular(6),
           ),
-          child: Icon(fact.icon, color: Colors.white, size: 16),
+          child: Icon(fact.icon, color: Colors.white, size: 14),
         ),
-        const SizedBox(width: 10),
+        const SizedBox(width: 8),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -432,17 +456,17 @@ class _IbmFactRow extends StatelessWidget {
                 fact.title,
                 style: const TextStyle(
                   color: Colors.white,
-                  fontSize: 13,
+                  fontSize: 12,
                   fontWeight: FontWeight.w700,
                 ),
               ),
-              const SizedBox(height: 2),
+              const SizedBox(height: 1),
               Text(
                 fact.body,
                 style: TextStyle(
                   color: kVoxelLight.withValues(alpha: 0.88),
-                  fontSize: 11.5,
-                  height: 1.35,
+                  fontSize: 10.5,
+                  height: 1.3,
                 ),
               ),
             ],

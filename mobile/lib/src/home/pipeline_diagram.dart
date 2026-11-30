@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../voxel_ui.dart';
 
-const _nodeHeight = 42.0;
-const _rowGap = 8.0;
+const _nodeHeight = 34.0;
+const _rowGap = 6.0;
 const _arrowWidth = 22.0;
 const _forkWidth = 26.0;
 
@@ -17,43 +17,15 @@ class PipelineDiagram extends StatelessWidget {
     return DecoratedBox(
       decoration: voxelPanelDecoration(radius: 14),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+        padding: const EdgeInsets.fromLTRB(10, 8, 12, 8),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              children: [
-                const Icon(Icons.hub_rounded, color: kVoxelPrimary, size: 14),
-                const SizedBox(width: 6),
-                const Text(
-                  'HOW IT WORKS',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 1.4,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    'If Langflow is unavailable, the server calls watsonx.ai directly.',
-                    textAlign: TextAlign.right,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: kVoxelLight.withValues(alpha: 0.6),
-                      fontSize: 10,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
             IntrinsicHeight(
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  const _Label(),
                   const Expanded(
                     flex: 2,
                     child: Center(
@@ -145,6 +117,35 @@ class PipelineDiagram extends StatelessWidget {
   }
 }
 
+class _Label extends StatelessWidget {
+  const _Label();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Padding(
+      padding: EdgeInsets.only(right: 10),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.hub_rounded, color: kVoxelPrimary, size: 14),
+          SizedBox(height: 3),
+          Text(
+            'HOW IT\nWORKS',
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 10,
+              height: 1.2,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 1.3,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// One box in the pipeline diagram.
 class PipelineNode extends StatelessWidget {
   const PipelineNode({
@@ -189,22 +190,25 @@ class PipelineNode extends StatelessWidget {
                   mainAxisAlignment: MainAxisAlignment.center,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _ScaledText(
-                      title,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w800,
+                    Flexible(
+                      child: _ScaledText(
+                        title,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                        ),
                       ),
                     ),
-                    const SizedBox(height: 1),
-                    _ScaledText(
-                      subtitle,
-                      style: TextStyle(
-                        color: ibm
-                            ? Colors.white.withValues(alpha: 0.85)
-                            : kVoxelLight.withValues(alpha: 0.8),
-                        fontSize: 10,
+                    Flexible(
+                      child: _ScaledText(
+                        subtitle,
+                        style: TextStyle(
+                          color: ibm
+                              ? Colors.white.withValues(alpha: 0.85)
+                              : kVoxelLight.withValues(alpha: 0.8),
+                          fontSize: 9,
+                        ),
                       ),
                     ),
                   ],
@@ -288,10 +292,7 @@ void _drawHead(Canvas canvas, Offset tip) {
     ..lineTo(tip.dx - 5, tip.dy - 3.5)
     ..lineTo(tip.dx - 5, tip.dy + 3.5)
     ..close();
-  canvas.drawPath(
-    path,
-    Paint()..color = kVoxelPrimary.withValues(alpha: 0.9),
-  );
+  canvas.drawPath(path, Paint()..color = kVoxelPrimary.withValues(alpha: 0.9));
 }
 
 class _ArrowPainter extends CustomPainter {
