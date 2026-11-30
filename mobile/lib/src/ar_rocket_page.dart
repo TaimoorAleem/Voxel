@@ -30,7 +30,6 @@ const _lightColor = kVoxelLight;
 // Asset path
 // ---------------------------------------------------------------------------
 const _rocketModelAssetPath = 'assets/models/saturn_v_-_nasa/scene.gltf';
-const _cloudModelAssetPath = 'assets/models/cloud.gltf';
 const _flameOuterModelAssetPath = 'assets/models/flame_cone.gltf';
 const _flameInnerModelAssetPath = 'assets/models/flame_inner.gltf';
 
@@ -63,10 +62,8 @@ Vector3 _pluginScale(Vector3 raw, double modelExtent) {
   return raw;
 }
 
-/// Largest dimension of the effect models in glTF units: the flame cones
-/// are 0.7 x 1 x 0.7, the cloud quad is 3 x 3.
+/// Largest dimension of the flame cone models in glTF units (0.7 x 1 x 0.7).
 const _kConeModelExtent = 1.0;
-const _kCloudModelExtent = 3.0;
 
 /// Saturn V scene.gltf height in its own units (metres). Its world space
 /// bounds, after the Sketchfab node matrices, run from y = 0.069 (F-1 nozzle
@@ -109,12 +106,6 @@ enum ARPlacementState {
 enum LaunchPhase { ready, countdown, lifting, gone }
 
 const _kIdleBeforeCountdownSeconds = 1.0;
-
-/// Cloud layer: a translucent 3 m glTF quad, shown above the rocket's nose
-/// once the climb starts so the rocket visibly punches through it.
-const _kCloudLayerHeight = 3.4;
-const _kCloudModelScale = 1.5; // 4.5 m across
-const _kCloudShowOffset = 0.5;
 
 /// Exhaust plumes use the 0.7 x 1 x 0.7 flame cones (apex up). The apex
 /// sits inside the engine bell so the visible plume starts nozzle wide and
@@ -271,8 +262,6 @@ class _ARRocketPageState extends State<ARRocketPage>
   bool _countdownCompleted = false;
   bool _liftoffTriggered = false;
   bool _engineStarted = false;
-  ARNode? _cloudNode;
-  bool _cloudVisible = false;
   final List<ARNode> _flameOuterNodes = <ARNode>[];
   final List<ARNode> _flameInnerNodes = <ARNode>[];
   bool _flamesVisible = false;
@@ -597,7 +586,7 @@ class _ARRocketPageState extends State<ARRocketPage>
       });
       _sessionManager?.showPlanes(false);
 
-      // Exhaust and cloud nodes, parked invisible until liftoff.
+      // Exhaust nodes, parked invisible until liftoff.
       await _addEffectNodes(anchor);
     } catch (error) {
       if (!mounted) return;
@@ -709,9 +698,7 @@ class _ARRocketPageState extends State<ARRocketPage>
     setState(() {
       _rocketNode = null;
       _rocketAnchor = null;
-      _cloudNode = null;
       _showPlacementUi = true;
-      _cloudVisible = false;
       _flamesVisible = false;
       _launchPhase = LaunchPhase.ready;
       _launchElapsed = 0.0;
@@ -737,7 +724,6 @@ class _ARRocketPageState extends State<ARRocketPage>
   List<ARNode> get _effectNodes => <ARNode>[
     ..._flameOuterNodes,
     ..._flameInnerNodes,
-    ?_cloudNode,
   ];
 
   // -------------------------------------------------------------------------
@@ -836,10 +822,6 @@ class _ARRocketPageState extends State<ARRocketPage>
     if (_flamesVisible) _updateFlameTransforms(_launchOffset);
     _updateEngineVolume(_launchOffset);
 
-    if (!_cloudVisible && _launchOffset >= _kCloudShowOffset) {
-      _showCloudLayer();
-    }
-
     if (_ascent.finished) {
       _stopLaunchTimer();
       _hideFlames();
@@ -847,9 +829,7 @@ class _ARRocketPageState extends State<ARRocketPage>
       _engineAudioRunning = false;
       setState(() {
         _launchPhase = LaunchPhase.gone;
-        _message =
-            'Saturn V has cleared the clouds. Press Relaunch to go '
-            'again.';
+        _message = 'Saturn V is out of sight. Press Relaunch to go again.';
       });
     }
   }
@@ -881,15 +861,14 @@ class _ARRocketPageState extends State<ARRocketPage>
     );
   }
 
-  /// Adds the exhaust plumes (outer and inner cone per F-1 engine) and the
-  /// cloud layer, all parked invisible at the pad.
+  /// Adds the exhaust plumes (outer and inner cone per F-1 engine), parked
+  /// invisible at the pad.
   Future<void> _addEffectNodes(ARPlaneAnchor anchor) async {
     final om = _objectManager;
     if (om == null) return;
 
     _flameOuterNodes.clear();
     _flameInnerNodes.clear();
-    _cloudNode = null;
 
     Future<ARNode?> add(String uri) async {
       final node = _hiddenEffectNode(uri);
@@ -906,17 +885,12 @@ class _ARRocketPageState extends State<ARRocketPage>
         _flameInnerNodes.add(inner);
       }
     }
-    _cloudNode = await add(_cloudModelAssetPath);
-
     // A launch that started while these were loading picks them up on its
-    // next tick; only the cloud needs placing here.
-    if (_cloudVisible) _showCloudLayer();
+    // next tick.
   }
 
   void _hideEffects() {
     _hideFlames();
-    _cloudNode?.transform = _hiddenTransform;
-    _cloudVisible = false;
   }
 
   void _hideFlames() {
@@ -1020,15 +994,6 @@ class _ARRocketPageState extends State<ARRocketPage>
     } catch (_) {
       _engineAudioRunning = false;
     }
-  }
-
-  void _showCloudLayer() {
-    _cloudVisible = true;
-    _cloudNode?.transform = _nodeTransform(
-      Vector3(0.0, _kCloudLayerHeight, 0.0),
-      Vector3.all(_kCloudModelScale),
-      modelExtent: _kCloudModelExtent,
-    );
   }
 
   Future<void> _handlePrimaryAction() async {
