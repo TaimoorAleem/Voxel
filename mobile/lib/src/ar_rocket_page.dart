@@ -109,8 +109,8 @@ const _kFlameInnerApexAboveNozzle = 0.25;
 
 /// Ground smoke: a flattened smoke cone that billows out around the pad.
 const _kSmokeGrowSeconds = 3.0;
-const _kSmokeMaxWidthScale = 2.6; // 1.8 m across
-const _kSmokeMaxHeight = 0.45;
+const _kSmokeMaxWidthScale = 1.8; // 1.26 m across
+const _kSmokeMaxHeight = 0.3;
 
 /// Scale used to park effect nodes until they are needed. On Android this is
 /// also what the plugin's spawn time `scaleToUnits` sees, so they spawn
@@ -740,7 +740,8 @@ class _ARRocketPageState extends State<ARRocketPage>
       _engineAudioRunning = false;
       setState(() {
         _launchPhase = LaunchPhase.gone;
-        _message = 'Saturn V has cleared the clouds. Press Relaunch to go '
+        _message =
+            'Saturn V has cleared the clouds. Press Relaunch to go '
             'again.';
       });
     }
@@ -827,8 +828,8 @@ class _ARRocketPageState extends State<ARRocketPage>
   }
 
   /// Positions a flame cone (apex up) so its apex sits [apexAboveNozzle]
-  /// metres inside the engine bell and it hangs [length] metres below that,
-  /// with a little random flicker in length.
+  /// metres inside the engine bell and it hangs up to [length] metres below
+  /// that, with a little random flicker in length.
   Matrix4 _flameTransform(
     Vector3 engine,
     double rocketY,
@@ -836,9 +837,15 @@ class _ARRocketPageState extends State<ARRocketPage>
     double widthScale,
     double apexAboveNozzle,
   ) {
-    final flickered = length * (0.9 + 0.2 * _flicker.nextDouble());
     final apexY =
         rocketY + _kNozzleExitModelY * kRocketModelScale + apexAboveNozzle;
+    // AR has no occlusion, so a plume longer than the gap to the pad would
+    // show through the floor: on the pad it splashes short and wide, and it
+    // stretches to full length as the rocket climbs.
+    final flickered = math.min(
+      length * (0.9 + 0.2 * _flicker.nextDouble()),
+      math.max(apexY, 0.02),
+    );
     return _nodeTransform(
       Vector3(engine.x, apexY - flickered, engine.z),
       Vector3(widthScale, flickered, widthScale),
@@ -965,107 +972,111 @@ class _ARRocketPageState extends State<ARRocketPage>
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        automaticallyImplyLeading: false,
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        iconTheme: const IconThemeData(color: Colors.white),
-      ),
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          const ColoredBox(color: _backgroundColor),
-          if (_isCameraPermissionGranted)
-            ARView(
-              onARViewCreated: _onARViewCreated,
-              planeDetectionConfig: PlaneDetectionConfig.horizontal,
-            ),
-          SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
-              child: _showPlacementUi
-                  ? Align(
-                      alignment: Alignment.topLeft,
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 300),
-                        child: SingleChildScrollView(
-                          child: ARStatusOverlay(
-                            state: _state,
-                            message: _message,
-                            isHorizontalPlaneAvailable: _hasHorizontalPlane,
-                            primaryActionLabel: _primaryActionLabel,
-                            onPrimaryAction: _primaryActionLabel == null
-                                ? null
-                                : _handlePrimaryAction,
-                            showReset: _rocketNode != null,
-                            onReset: _resetRocket,
-                            planeCount: _planeCount,
-                            launchPhase: _launchPhase,
-                          ),
-                        ),
-                      ),
-                    )
-                  : Stack(
-                      children: [
-                        Positioned(
-                          top: 0,
-                          left: 0,
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 280),
-                            child: VoxelStatusPill(
-                              icon: Icons.rocket_launch_rounded,
-                              title: switch (_launchPhase) {
-                                LaunchPhase.ready => 'On the pad',
-                                LaunchPhase.countdown => 'Countdown',
-                                LaunchPhase.lifting => 'Liftoff',
-                                LaunchPhase.gone => 'Mission away',
-                              },
+    return MediaQuery.withClampedTextScaling(
+      // Overlays stay compact over the camera feed even with large system fonts.
+      maxScaleFactor: 1.0,
+      child: Scaffold(
+        extendBodyBehindAppBar: true,
+        appBar: AppBar(
+          automaticallyImplyLeading: false,
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          iconTheme: const IconThemeData(color: Colors.white),
+        ),
+        body: Stack(
+          fit: StackFit.expand,
+          children: [
+            const ColoredBox(color: _backgroundColor),
+            if (_isCameraPermissionGranted)
+              ARView(
+                onARViewCreated: _onARViewCreated,
+                planeDetectionConfig: PlaneDetectionConfig.horizontal,
+              ),
+            SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
+                child: _showPlacementUi
+                    ? Align(
+                        alignment: Alignment.topLeft,
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 300),
+                          child: SingleChildScrollView(
+                            child: ARStatusOverlay(
+                              state: _state,
                               message: _message,
+                              isHorizontalPlaneAvailable: _hasHorizontalPlane,
+                              primaryActionLabel: _primaryActionLabel,
+                              onPrimaryAction: _primaryActionLabel == null
+                                  ? null
+                                  : _handlePrimaryAction,
+                              showReset: _rocketNode != null,
+                              onReset: _resetRocket,
+                              planeCount: _planeCount,
+                              launchPhase: _launchPhase,
                             ),
                           ),
                         ),
-                        Positioned(
-                          left: 0,
-                          bottom: 0,
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              _CompactActionButton(
-                                onPressed: switch (_launchPhase) {
-                                  LaunchPhase.ready => _startLaunchSequence,
-                                  LaunchPhase.countdown => null,
-                                  LaunchPhase.lifting ||
-                                  LaunchPhase.gone => () => unawaited(_relaunch()),
-                                },
+                      )
+                    : Stack(
+                        children: [
+                          Positioned(
+                            top: 0,
+                            left: 0,
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 280),
+                              child: VoxelStatusPill(
                                 icon: Icons.rocket_launch_rounded,
-                                label:
-                                    _launchPhase == LaunchPhase.ready ||
-                                        _launchPhase == LaunchPhase.countdown
-                                    ? 'LAUNCH'
-                                    : 'RELAUNCH',
+                                title: switch (_launchPhase) {
+                                  LaunchPhase.ready => 'On the pad',
+                                  LaunchPhase.countdown => 'Countdown',
+                                  LaunchPhase.lifting => 'Liftoff',
+                                  LaunchPhase.gone => 'Mission away',
+                                },
+                                message: _message,
                               ),
-                              const SizedBox(width: 6),
-                              _CompactActionButton(
-                                onPressed: _showPartsSheet,
-                                icon: Icons.list_alt_rounded,
-                                label: 'PARTS',
-                              ),
-                              const SizedBox(width: 6),
-                              _CompactActionButton(
-                                onPressed: _resetRocket,
-                                icon: Icons.open_with_rounded,
-                                label: 'MOVE',
-                              ),
-                            ],
+                            ),
                           ),
-                        ),
-                      ],
-                    ),
+                          Positioned(
+                            left: 0,
+                            bottom: 0,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                _CompactActionButton(
+                                  onPressed: switch (_launchPhase) {
+                                    LaunchPhase.ready => _startLaunchSequence,
+                                    LaunchPhase.countdown => null,
+                                    LaunchPhase.lifting || LaunchPhase.gone =>
+                                      () => unawaited(_relaunch()),
+                                  },
+                                  icon: Icons.rocket_launch_rounded,
+                                  label:
+                                      _launchPhase == LaunchPhase.ready ||
+                                          _launchPhase == LaunchPhase.countdown
+                                      ? 'LAUNCH'
+                                      : 'RELAUNCH',
+                                ),
+                                const SizedBox(width: 6),
+                                _CompactActionButton(
+                                  onPressed: _showPartsSheet,
+                                  icon: Icons.list_alt_rounded,
+                                  label: 'PARTS',
+                                ),
+                                const SizedBox(width: 6),
+                                _CompactActionButton(
+                                  onPressed: _resetRocket,
+                                  icon: Icons.open_with_rounded,
+                                  label: 'MOVE',
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -1087,87 +1098,91 @@ class RocketPartsSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return DraggableScrollableSheet(
-      initialChildSize: 0.6,
-      minChildSize: 0.35,
-      maxChildSize: 0.9,
-      builder: (_, scrollController) {
-        return DecoratedBox(
-          decoration: BoxDecoration(
-            color: const Color(0xFF060e15),
-            border: Border(
-              top: BorderSide(
-                color: _primaryColor.withValues(alpha: 0.4),
-                width: 2,
+    return MediaQuery.withClampedTextScaling(
+      // Overlays stay compact over the camera feed even with large system fonts.
+      maxScaleFactor: 1.0,
+      child: DraggableScrollableSheet(
+        initialChildSize: 0.6,
+        minChildSize: 0.35,
+        maxChildSize: 0.9,
+        builder: (_, scrollController) {
+          return DecoratedBox(
+            decoration: BoxDecoration(
+              color: const Color(0xFF060e15),
+              border: Border(
+                top: BorderSide(
+                  color: _primaryColor.withValues(alpha: 0.4),
+                  width: 2,
+                ),
               ),
             ),
-          ),
-          child: Column(
-            children: [
-              // Header row
-              Padding(
-                padding: const EdgeInsets.fromLTRB(14, 6, 4, 6),
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.rocket_launch_rounded,
-                      color: _primaryColor,
-                      size: 18,
-                      shadows: [
-                        BoxShadow(
-                          color: _primaryColor.withValues(alpha: 0.5),
-                          blurRadius: 8,
-                        ),
-                      ],
-                    ),
-                    const SizedBox(width: 8),
-                    const Expanded(
-                      child: Text(
-                        'ROCKET SUBSYSTEMS',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 1.2,
-                        ),
-                      ),
-                    ),
-                    IconButton(
-                      visualDensity: VisualDensity.compact,
-                      icon: const Icon(
-                        Icons.close_rounded,
-                        color: Colors.white54,
+            child: Column(
+              children: [
+                // Header row
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 6, 4, 6),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.rocket_launch_rounded,
+                        color: _primaryColor,
                         size: 18,
+                        shadows: [
+                          BoxShadow(
+                            color: _primaryColor.withValues(alpha: 0.5),
+                            blurRadius: 8,
+                          ),
+                        ],
                       ),
-                      onPressed: () => Navigator.of(context).pop(),
-                    ),
-                  ],
-                ),
-              ),
-              const Divider(color: _primaryColor, height: 1),
-              // Parts list
-              Expanded(
-                child: ListView.separated(
-                  controller: scrollController,
-                  padding: const EdgeInsets.symmetric(
-                    vertical: 8,
-                    horizontal: 10,
+                      const SizedBox(width: 8),
+                      const Expanded(
+                        child: Text(
+                          'ROCKET SUBSYSTEMS',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 1.2,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        visualDensity: VisualDensity.compact,
+                        icon: const Icon(
+                          Icons.close_rounded,
+                          color: Colors.white54,
+                          size: 18,
+                        ),
+                        onPressed: () => Navigator.of(context).pop(),
+                      ),
+                    ],
                   ),
-                  itemCount: parts.length,
-                  separatorBuilder: (_, s) => const SizedBox(height: 4),
-                  itemBuilder: (_, index) {
-                    final part = parts[index];
-                    return _PartListTile(
-                      part: part,
-                      onTap: () => onPartSelected(part),
-                    );
-                  },
                 ),
-              ),
-            ],
-          ),
-        );
-      },
+                const Divider(color: _primaryColor, height: 1),
+                // Parts list
+                Expanded(
+                  child: ListView.separated(
+                    controller: scrollController,
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 8,
+                      horizontal: 10,
+                    ),
+                    itemCount: parts.length,
+                    separatorBuilder: (_, s) => const SizedBox(height: 4),
+                    itemBuilder: (_, index) {
+                      final part = parts[index];
+                      return _PartListTile(
+                        part: part,
+                        onTap: () => onPartSelected(part),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
     );
   }
 }
@@ -1293,140 +1308,147 @@ class _PartDetailSheetState extends State<PartDetailSheet> {
     final part = widget.part;
     final bottomPadding = MediaQuery.of(context).padding.bottom;
 
-    return DraggableScrollableSheet(
-      initialChildSize: 0.8,
-      minChildSize: 0.4,
-      maxChildSize: 0.92,
-      builder: (_, scrollController) {
-        return DecoratedBox(
-          decoration: BoxDecoration(
-            color: const Color(0xFF060e15),
-            border: Border(
-              top: BorderSide(
-                color: _primaryColor.withValues(alpha: 0.4),
-                width: 2,
+    return MediaQuery.withClampedTextScaling(
+      // Overlays stay compact over the camera feed even with large system fonts.
+      maxScaleFactor: 1.0,
+      child: DraggableScrollableSheet(
+        initialChildSize: 0.8,
+        minChildSize: 0.4,
+        maxChildSize: 0.92,
+        builder: (_, scrollController) {
+          return DecoratedBox(
+            decoration: BoxDecoration(
+              color: const Color(0xFF060e15),
+              border: Border(
+                top: BorderSide(
+                  color: _primaryColor.withValues(alpha: 0.4),
+                  width: 2,
+                ),
               ),
             ),
-          ),
-          child: ListView(
-            controller: scrollController,
-            padding: EdgeInsets.fromLTRB(14, 6, 6, 12 + bottomPadding),
-            children: [
-              Row(
-                children: [
-                  Text(part.emoji, style: const TextStyle(fontSize: 20)),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          part.name.toUpperCase(),
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w700,
-                            fontSize: 13.5,
-                            letterSpacing: 1.1,
+            child: ListView(
+              controller: scrollController,
+              padding: EdgeInsets.fromLTRB(14, 6, 6, 12 + bottomPadding),
+              children: [
+                Row(
+                  children: [
+                    Text(part.emoji, style: const TextStyle(fontSize: 20)),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            part.name.toUpperCase(),
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 13.5,
+                              letterSpacing: 1.1,
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 1),
-                        Text(
-                          part.shortDescription,
-                          style: const TextStyle(
-                            color: _primaryColor,
-                            fontWeight: FontWeight.w500,
-                            fontSize: 11,
+                          const SizedBox(height: 1),
+                          Text(
+                            part.shortDescription,
+                            style: const TextStyle(
+                              color: _primaryColor,
+                              fontWeight: FontWeight.w500,
+                              fontSize: 11,
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      visualDensity: VisualDensity.compact,
+                      icon: const Icon(
+                        Icons.close_rounded,
+                        color: Colors.white54,
+                        size: 18,
+                      ),
+                      onPressed: () => Navigator.of(context).pop(),
+                    ),
+                  ],
+                ),
+                const Divider(color: _primaryColor, height: 12, thickness: 1),
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: Text(
+                    part.details,
+                    style: TextStyle(
+                      color: _lightColor.withValues(alpha: 0.9),
+                      fontSize: 12.5,
+                      height: 1.45,
                     ),
                   ),
-                  IconButton(
-                    visualDensity: VisualDensity.compact,
-                    icon: const Icon(
-                      Icons.close_rounded,
-                      color: Colors.white54,
-                      size: 18,
+                ),
+                const SizedBox(height: 10),
+                if (_facts == null && widget.client != null)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: kIbmBlue,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 6,
+                        ),
+                        minimumSize: const Size(0, 34),
+                        iconSize: 16,
+                        textStyle: const TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.8,
+                        ),
+                        shape: const BeveledRectangleBorder(
+                          borderRadius: BorderRadius.only(
+                            topLeft: Radius.circular(10),
+                            bottomRight: Radius.circular(10),
+                          ),
+                        ),
+                      ),
+                      onPressed: _loading ? null : _askWatsonx,
+                      icon: _loading
+                          ? const SizedBox(
+                              width: 14,
+                              height: 14,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : const Icon(Icons.auto_awesome),
+                      label: Text(
+                        _loading ? 'ASKING GRANITE...' : 'ASK WATSONX FOR MORE',
+                      ),
                     ),
-                    onPressed: () => Navigator.of(context).pop(),
+                  ),
+                if (_error != null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    _error!,
+                    style: const TextStyle(
+                      color: Color(0xFFFF8A80),
+                      fontSize: 12,
+                    ),
                   ),
                 ],
-              ),
-              const Divider(color: _primaryColor, height: 12, thickness: 1),
-              Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: Text(
-                  part.details,
-                  style: TextStyle(
-                    color: _lightColor.withValues(alpha: 0.9),
-                    fontSize: 12.5,
-                    height: 1.45,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 10),
-              if (_facts == null && widget.client != null)
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: FilledButton.icon(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: kIbmBlue,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 6,
-                      ),
-                      minimumSize: const Size(0, 34),
-                      iconSize: 16,
-                      textStyle: const TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 0.8,
-                      ),
-                      shape: const BeveledRectangleBorder(
-                        borderRadius: BorderRadius.only(
-                          topLeft: Radius.circular(10),
-                          bottomRight: Radius.circular(10),
-                        ),
-                      ),
-                    ),
-                    onPressed: _loading ? null : _askWatsonx,
-                    icon: _loading
-                        ? const SizedBox(
-                            width: 14,
-                            height: 14,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
-                            ),
-                          )
-                        : const Icon(Icons.auto_awesome),
-                    label: Text(
-                      _loading ? 'ASKING GRANITE...' : 'ASK WATSONX FOR MORE',
+                if (_facts != null)
+                  // FactsPanel uses Flexible, so it needs a bounded height.
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 360),
+                    child: FactsPanel(
+                      topic: _facts!.topic,
+                      facts: _facts!.facts,
+                      source: _facts!.source,
                     ),
                   ),
-                ),
-              if (_error != null) ...[
-                const SizedBox(height: 8),
-                Text(
-                  _error!,
-                  style: const TextStyle(color: Color(0xFFFF8A80), fontSize: 12),
-                ),
               ],
-              if (_facts != null)
-                // FactsPanel uses Flexible, so it needs a bounded height.
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxHeight: 360),
-                  child: FactsPanel(
-                    topic: _facts!.topic,
-                    facts: _facts!.facts,
-                    source: _facts!.source,
-                  ),
-                ),
-            ],
-          ),
-        );
-      },
+            ),
+          );
+        },
+      ),
     );
   }
 }
@@ -1530,7 +1552,8 @@ class ARStatusOverlay extends StatelessWidget {
                       : '$planeCount plane${planeCount == 1 ? '' : 's'} tracked',
                   icon: Icons.layers_outlined,
                 ),
-                if (launchPhase == LaunchPhase.lifting || launchPhase == LaunchPhase.gone)
+                if (launchPhase == LaunchPhase.lifting ||
+                    launchPhase == LaunchPhase.gone)
                   _OverlayChip(
                     label: launchPhase == LaunchPhase.lifting
                         ? '🚀 Launching…'
