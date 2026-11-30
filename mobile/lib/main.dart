@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'src/home/home_page.dart';
+import 'src/home/title_screen.dart';
 import 'src/voxel_ui.dart';
 
 // ---------------------------------------------------------------------------
@@ -22,7 +23,10 @@ Future<void> main() async {
 }
 
 class GenaiApp extends StatelessWidget {
-  const GenaiApp({super.key});
+  const GenaiApp({super.key, this.showTitle = true});
+
+  /// Opens on the animated title screen (tap to reach the home page).
+  final bool showTitle;
 
   @override
   Widget build(BuildContext context) {
@@ -51,7 +55,9 @@ class GenaiApp extends StatelessWidget {
           displayColor: Colors.white,
         ),
       ),
-      home: const HomePage(),
+      home: showTitle
+          ? const TitleScreen(next: HomePage())
+          : const HomePage(),
     );
   }
 }

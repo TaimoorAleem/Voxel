@@ -21,7 +21,7 @@ Future<void> _pumpHome(
   WidgetTester tester,
   Size size, {
   double textScale = 1.0,
-  Widget home = const GenaiApp(),
+  Widget home = const GenaiApp(showTitle: false),
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
