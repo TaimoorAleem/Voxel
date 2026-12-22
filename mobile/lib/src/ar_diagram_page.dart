@@ -885,7 +885,7 @@ class _StatusCard extends StatelessWidget {
       constraints: const BoxConstraints(maxWidth: 300),
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: Colors.black.withValues(alpha: 0.6),
+          color: kVoxelPanel,
           borderRadius: BorderRadius.circular(14),
         ),
         child: Padding(
@@ -916,10 +916,7 @@ class _StatusCard extends StatelessWidget {
                 message,
                 maxLines: 3,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.9),
-                  fontSize: 12,
-                ),
+                style: TextStyle(color: kVoxelText, fontSize: 12),
               ),
               const SizedBox(height: 6),
               _Chip(
@@ -961,16 +958,16 @@ class _Chip extends StatelessWidget {
   Widget build(BuildContext context) {
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.08),
+        color: kVoxelLayer,
         borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
+        border: Border.all(color: kVoxelBorder),
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 12, color: Colors.white70),
+            Icon(icon, size: 12, color: kVoxelTextSoft),
             const SizedBox(width: 4),
             Text(
               label,

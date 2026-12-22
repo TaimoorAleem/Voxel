@@ -7,8 +7,7 @@ import '../voxel_ui.dart';
 import 'home_content.dart';
 import 'pipeline_diagram.dart';
 
-/// Landing screen: the three modes, what Voxel is, and the IBM technology
-/// behind it.
+/// Landing screen: what Voxel is, its three modes and how it works.
 class HomePage extends StatelessWidget {
   const HomePage({super.key, this.onOpenMode});
 
@@ -42,7 +41,9 @@ class HomePage extends StatelessWidget {
             child: LayoutBuilder(
               builder: (context, constraints) {
                 const pad = EdgeInsets.fromLTRB(16, 8, 16, 8);
-                final modes = _ModeCards(onOpen: (m) => _open(context, m));
+                // Small phones get smaller type so the modes stay on screen.
+                final roomy =
+                    constraints.maxHeight >= 340 && constraints.maxWidth >= 760;
                 return SingleChildScrollView(
                   padding: pad,
                   child: ConstrainedBox(
@@ -56,11 +57,14 @@ class HomePage extends StatelessWidget {
                       mainAxisAlignment: MainAxisAlignment.center,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        const _Intro(),
-                        const SizedBox(height: 10),
-                        modes,
-                        const SizedBox(height: 10),
-                        const PipelineDiagram(),
+                        _Intro(roomy: roomy),
+                        SizedBox(height: roomy ? 32 : 14),
+                        _ModeCards(
+                          roomy: roomy,
+                          onOpen: (m) => _open(context, m),
+                        ),
+                        SizedBox(height: roomy ? 32 : 14),
+                        PipelineDiagram(roomy: roomy),
                       ],
                     ),
                   ),
@@ -79,53 +83,38 @@ class HomePage extends StatelessWidget {
 // ---------------------------------------------------------------------------
 
 class _Intro extends StatelessWidget {
-  const _Intro();
+  const _Intro({required this.roomy});
+
+  final bool roomy;
 
   @override
   Widget build(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Wrap(
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 12,
-          runSpacing: 2,
-          children: [
-            Text(
-              'VOXEL',
-              style: TextStyle(
-                color: kVoxelPrimary,
-                fontSize: 40,
-                height: 1.0,
-                fontWeight: FontWeight.w900,
-                letterSpacing: 8,
-                shadows: [
-                  Shadow(
-                    color: kVoxelPrimary.withValues(alpha: 0.55),
-                    blurRadius: 16,
-                  ),
-                ],
+        Text(
+          'VOXEL',
+          style: TextStyle(
+            color: kVoxelPrimary,
+            fontSize: roomy ? 52 : 36,
+            height: 1.0,
+            fontWeight: FontWeight.w900,
+            letterSpacing: 8,
+            shadows: [
+              Shadow(
+                color: kVoxelPrimary.withValues(alpha: 0.55),
+                blurRadius: 16,
               ),
-            ),
-            if (kVoxelTagline.isNotEmpty)
-              const Text(
-                kVoxelTagline,
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.3,
-                ),
-              ),
-          ],
+            ],
+          ),
         ),
-        const SizedBox(height: 4),
+        SizedBox(height: roomy ? 10 : 4),
         Text(
           kVoxelDescription,
           style: TextStyle(
-            color: kVoxelLight.withValues(alpha: 0.92),
-            fontSize: 12,
-            height: 1.3,
+            color: kVoxelText,
+            fontSize: roomy ? 15 : 12,
+            height: 1.35,
           ),
         ),
       ],
@@ -138,33 +127,29 @@ class _Intro extends StatelessWidget {
 // ---------------------------------------------------------------------------
 
 class _ModeCards extends StatelessWidget {
-  const _ModeCards({required this.onOpen});
+  const _ModeCards({required this.roomy, required this.onOpen});
 
+  final bool roomy;
   final ValueChanged<VoxelMode> onOpen;
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (var i = 0; i < kModes.length; i++) ...[
-                if (i > 0) const SizedBox(width: 8),
-                Expanded(
-                  child: _ModeCard(
-                    info: kModes[i],
-                    highlighted: i == 0,
-                    onTap: () => onOpen(kModes[i].mode),
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
-      ],
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (var i = 0; i < kModes.length; i++) ...[
+            if (i > 0) SizedBox(width: roomy ? 16 : 8),
+            Expanded(
+              child: _ModeCard(
+                info: kModes[i],
+                roomy: roomy,
+                onTap: () => onOpen(kModes[i].mode),
+              ),
+            ),
+          ],
+        ],
+      ),
     );
   }
 }
@@ -172,13 +157,13 @@ class _ModeCards extends StatelessWidget {
 class _ModeCard extends StatelessWidget {
   const _ModeCard({
     required this.info,
+    required this.roomy,
     required this.onTap,
-    this.highlighted = false,
   });
 
   final ModeInfo info;
+  final bool roomy;
   final VoidCallback onTap;
-  final bool highlighted;
 
   static const _shape = BeveledRectangleBorder(
     borderRadius: BorderRadius.only(
@@ -190,113 +175,45 @@ class _ModeCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      // IBM style clickable tile: blue tinted layer, blue edge, arrow button.
-      color: const Color(0xFF0F1D36),
-      shape: _shape.copyWith(
-        side: BorderSide(
-          color: kVoxelPrimary.withValues(alpha: highlighted ? 0.95 : 0.7),
-          width: highlighted ? 1.6 : 1.2,
-        ),
-      ),
+      color: kIbmBlue,
+      shape: _shape,
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
-        splashColor: kVoxelPrimary.withValues(alpha: 0.18),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(10, 9, 10, 7),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Container(
-                          width: 28,
-                          height: 28,
-                          decoration: BoxDecoration(
-                            color: kVoxelPrimary.withValues(alpha: 0.12),
-                            border: Border.all(
-                              color: kVoxelPrimary.withValues(alpha: 0.6),
-                            ),
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Icon(
-                            info.icon,
-                            color: kVoxelPrimary,
-                            size: 16,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            info.title,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 13.5,
-                              height: 1.15,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        // Open arrow, so the card reads as a button.
-                        Container(
-                          width: 30,
-                          height: 30,
-                          decoration: const BoxDecoration(
-                            color: kIbmBlue,
-                            shape: BoxShape.circle,
-                          ),
-                          child: const Icon(
-                            Icons.arrow_forward_rounded,
-                            color: Colors.white,
-                            size: 18,
-                          ),
-                        ),
-                      ],
-                    ),
-                    if (info.tag.isNotEmpty) ...[
-                      const SizedBox(height: 5),
-                      Text(
-                        info.tag,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: kVoxelPrimary.withValues(alpha: 0.85),
-                          fontSize: 9,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 1.2,
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: 4),
-                    Text(
-                      info.subtitle,
-                      style: TextStyle(
-                        color: kVoxelLight.withValues(alpha: 0.85),
-                        fontSize: 11,
-                        height: 1.3,
-                      ),
-                    ),
-                  ],
+        child: Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: roomy ? 16 : 10,
+            vertical: roomy ? 20 : 12,
+          ),
+          child: Row(
+            children: [
+              Icon(info.icon, color: Colors.white, size: roomy ? 24 : 18),
+              SizedBox(width: roomy ? 12 : 8),
+              Expanded(
+                child: Text(
+                  info.title,
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: roomy ? 16 : 13,
+                    height: 1.2,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
-            ),
-          ],
+              SizedBox(width: roomy ? 12 : 6),
+              Icon(
+                Icons.arrow_forward_rounded,
+                color: Colors.white,
+                size: roomy ? 20 : 16,
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
 }
 
-// ---------------------------------------------------------------------------
-// IBM technology panel
-// ---------------------------------------------------------------------------
-
-/// Small IBM blue tag with the letters IBM.
 // ---------------------------------------------------------------------------
 // Background and navigation shell
 // ---------------------------------------------------------------------------
@@ -311,33 +228,11 @@ class _Backdrop extends StatelessWidget {
         gradient: RadialGradient(
           center: Alignment(-0.7, -0.9),
           radius: 1.4,
-          colors: [Color(0xFF001141), kVoxelBackground],
+          colors: [kIbmBlue100, kVoxelBackground],
         ),
       ),
-      child: CustomPaint(painter: _GridPainter()),
     );
   }
-}
-
-class _GridPainter extends CustomPainter {
-  const _GridPainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = kVoxelPrimary.withValues(alpha: 0.045)
-      ..strokeWidth = 1;
-    const step = 32.0;
-    for (var x = 0.0; x < size.width; x += step) {
-      canvas.drawLine(Offset(x, 0), Offset(x, size.height), paint);
-    }
-    for (var y = 0.0; y < size.height; y += step) {
-      canvas.drawLine(Offset(0, y), Offset(size.width, y), paint);
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _GridPainter oldDelegate) => false;
 }
 
 /// Wraps an AR page with a Back button in the top right corner.

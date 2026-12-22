@@ -1187,7 +1187,7 @@ class RocketPartsSheet extends StatelessWidget {
                         visualDensity: VisualDensity.compact,
                         icon: const Icon(
                           Icons.close_rounded,
-                          color: Colors.white54,
+                          color: kVoxelTextQuiet,
                           size: 18,
                         ),
                         onPressed: () => Navigator.of(context).pop(),
@@ -1407,7 +1407,7 @@ class _PartDetailSheetState extends State<PartDetailSheet> {
                             visualDensity: VisualDensity.compact,
                             icon: const Icon(
                               Icons.close_rounded,
-                              color: Colors.white54,
+                              color: kVoxelTextQuiet,
                               size: 18,
                             ),
                             onPressed: () => Navigator.of(context).pop(),
@@ -1424,7 +1424,7 @@ class _PartDetailSheetState extends State<PartDetailSheet> {
                         child: Text(
                           part.details,
                           style: const TextStyle(
-                            color: Color(0xFFF4F4F4),
+                            color: kVoxelText,
                             fontSize: 15,
                             height: 1.45,
                           ),

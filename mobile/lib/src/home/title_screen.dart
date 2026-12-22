@@ -6,9 +6,6 @@ import 'package:flutter/services.dart';
 
 import '../voxel_ui.dart';
 
-/// Carbon Cyan 30: the neon highlight on the title screen.
-const _kNeonCyan = Color(0xFF82CFFF);
-
 /// Opening screen shown before the home page: a neon "voxel" wordmark over a
 /// slowly turning cluster of wireframe voxels. Everything is driven by one
 /// looping controller, so the animation repeats seamlessly. Tap anywhere to
@@ -132,7 +129,7 @@ class _NeonTitle extends StatelessWidget {
     // Two breaths per loop keeps the glow seamless.
     final breath = 0.5 + 0.5 * math.sin(t * 2 * math.pi * 2);
     final glow = <Shadow>[
-      Shadow(color: _kNeonCyan.withValues(alpha: 0.9), blurRadius: 8),
+      Shadow(color: kVoxelLight.withValues(alpha: 0.9), blurRadius: 8),
       Shadow(
         color: kVoxelPrimary.withValues(alpha: 0.7 + 0.3 * breath),
         blurRadius: 22 + 14 * breath,
@@ -157,7 +154,7 @@ class _NeonTitle extends StatelessWidget {
             foreground: Paint()
               ..style = PaintingStyle.stroke
               ..strokeWidth = size * 0.05
-              ..color = _kNeonCyan.withValues(alpha: 0.55 + 0.25 * breath),
+              ..color = kVoxelLight.withValues(alpha: 0.55 + 0.25 * breath),
             shadows: glow,
           ),
         ),
@@ -166,7 +163,7 @@ class _NeonTitle extends StatelessWidget {
           style: base.copyWith(
             color: Colors.white.withValues(alpha: 0.92),
             shadows: [
-              Shadow(color: _kNeonCyan.withValues(alpha: 0.8), blurRadius: 6),
+              Shadow(color: kVoxelLight.withValues(alpha: 0.8), blurRadius: 6),
             ],
           ),
         ),
@@ -236,7 +233,7 @@ class VoxelFieldPainter extends CustomPainter {
     final twoPi = 2 * math.pi;
 
     // Background: black with a deep IBM blue glow behind the cluster.
-    canvas.drawRect(rect, Paint()..color = const Color(0xFF03060D));
+    canvas.drawRect(rect, Paint()..color = Colors.black);
     final pulse = 0.5 + 0.5 * math.sin(t * twoPi);
     canvas.drawRect(
       rect,
@@ -249,7 +246,7 @@ class VoxelFieldPainter extends CustomPainter {
                   const Color(0xFF0043CE),
                   pulse,
                 )!.withValues(alpha: 0.55),
-                const Color(0xFF001141).withValues(alpha: 0.35),
+                kIbmBlue100.withValues(alpha: 0.35),
                 Colors.transparent,
               ],
               stops: const [0, 0.45, 1],
@@ -352,7 +349,7 @@ class VoxelFieldPainter extends CustomPainter {
           ..addPolygon([corners[1], corners[3], corners[7], corners[5]], true),
         face,
       );
-      glowEdge.color = _kNeonCyan.withValues(alpha: 0.07 * nearness);
+      glowEdge.color = kVoxelLight.withValues(alpha: 0.07 * nearness);
       edge.color = kVoxelPrimary.withValues(alpha: 0.55 * nearness);
       for (final (a, b) in _cubeEdges) {
         canvas.drawLine(corners[a], corners[b], glowEdge);
@@ -362,7 +359,7 @@ class VoxelFieldPainter extends CustomPainter {
       for (final (index, phase, cycles) in voxel.nodes) {
         final twinkle = 0.5 + 0.5 * math.sin((t * cycles + phase) * twoPi);
         final p = corners[index];
-        node.color = _kNeonCyan.withValues(alpha: 0.18 * twinkle * nearness);
+        node.color = kVoxelLight.withValues(alpha: 0.18 * twinkle * nearness);
         canvas.drawCircle(p, 6 + 4 * twinkle, node);
         node.color = Colors.white.withValues(
           alpha: (0.35 + 0.6 * twinkle) * nearness,

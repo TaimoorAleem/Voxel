@@ -15,8 +15,6 @@ const _screens = <(String, Size, double)>[
   ('tiny phone 568x320, font 1.15', Size(568, 320), 1.15),
 ];
 
-final _howItWorks = find.textContaining('WORKS');
-
 Future<void> _pumpHome(
   WidgetTester tester,
   Size size, {
@@ -34,7 +32,9 @@ Future<void> _pumpHome(
 
 void main() {
   for (final (name, size, textScale) in _screens) {
-    testWidgets('home renders modes and IBM section at $name', (tester) async {
+    testWidgets('home shows the title, one line, modes and steps at $name', (
+      tester,
+    ) async {
       await _pumpHome(tester, size, textScale: textScale);
 
       // Layout overflow would be reported as an exception.
@@ -44,10 +44,16 @@ void main() {
         expect(find.text(mode.title), findsOneWidget);
       }
       expect(find.text('VOXEL'), findsOneWidget);
-      expect(find.text(kVoxelDescription), findsOneWidget);
-      expect(_howItWorks, findsOneWidget);
-      expect(find.text('Google Gemini or IBM Granite'), findsOneWidget);
-      expect(find.text('fal.ai'), findsOneWidget);
+      expect(
+        find.text(
+          'Turn any lesson topic into a 3D model and place it into your '
+          'classroom using augmented reality.',
+        ),
+        findsOneWidget,
+      );
+      // The steps name who really does each job.
+      expect(find.text('fal.ai and Gemini'), findsOneWidget);
+      expect(find.text('IBM watsonx.governance'), findsOneWidget);
 
       // The mode buttons are on screen without scrolling.
       final screen = Offset.zero & size;
@@ -63,7 +69,7 @@ void main() {
   ) async {
     await _pumpHome(tester, const Size(568, 320), textScale: 1.15);
     await tester.scrollUntilVisible(
-      _howItWorks,
+      find.text('IBM watsonx.governance'),
       100,
       scrollable: find.byType(Scrollable).first,
     );
@@ -87,11 +93,7 @@ void main() {
   });
 
   test('home copy uses no dashes as punctuation', () {
-    final copy = <String>[
-      kVoxelTagline,
-      kVoxelDescription,
-      for (final m in kModes) ...[m.tag, m.title, m.subtitle],
-    ];
+    final copy = <String>[kVoxelDescription, for (final m in kModes) m.title];
     for (final text in copy) {
       expect(text, isNot(contains('—')));
       expect(text, isNot(contains('–')));

@@ -11,8 +11,38 @@ import 'src/voxel_ui.dart';
 // ---------------------------------------------------------------------------
 
 const _backgroundColor = kVoxelBackground;
-const _primaryColor = kVoxelPrimary;
 const _lightColor = kVoxelLight;
+
+/// IBM Carbon colours for text fields, sliders, tooltips and other Material
+/// widgets, which would otherwise mix their own shades from one blue.
+const _ibmColors = ColorScheme.dark(
+  primary: kVoxelPrimary,
+  onPrimary: kVoxelBackground,
+  primaryContainer: kIbmBlue,
+  onPrimaryContainer: Colors.white,
+  secondary: kVoxelLight,
+  onSecondary: kVoxelBackground,
+  secondaryContainer: kVoxelLayer,
+  onSecondaryContainer: kVoxelText,
+  tertiary: kVoxelLight,
+  onTertiary: kVoxelBackground,
+  error: kVoxelError,
+  onError: kVoxelBackground,
+  surface: kVoxelBackground,
+  onSurface: kVoxelText,
+  onSurfaceVariant: kVoxelTextSoft,
+  surfaceContainerLowest: kVoxelBackground,
+  surfaceContainerLow: Color(0xFF262626),
+  surfaceContainer: Color(0xFF262626),
+  surfaceContainerHigh: Color(0xFF262626),
+  surfaceContainerHighest: kVoxelLayer,
+  outline: Color(0xFF8D8D8D),
+  outlineVariant: kVoxelBorder,
+  inverseSurface: kVoxelText,
+  onInverseSurface: kVoxelBackground,
+  inversePrimary: kIbmBlue,
+  surfaceTint: Colors.transparent,
+);
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -37,10 +67,7 @@ class GenaiApp extends StatelessWidget {
       title: 'Voxel',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: _primaryColor,
-          brightness: Brightness.dark,
-        ),
+        colorScheme: _ibmColors,
         useMaterial3: true,
         scaffoldBackgroundColor: _backgroundColor,
         appBarTheme: const AppBarTheme(
@@ -58,9 +85,7 @@ class GenaiApp extends StatelessWidget {
           displayColor: Colors.white,
         ),
       ),
-      home: showTitle
-          ? const TitleScreen(next: HomePage())
-          : const HomePage(),
+      home: showTitle ? const TitleScreen(next: HomePage()) : const HomePage(),
     );
   }
 }

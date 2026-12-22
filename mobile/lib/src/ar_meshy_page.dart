@@ -1414,7 +1414,7 @@ class _ControlBar extends StatelessWidget {
                 value: progress,
                 minHeight: 3,
                 color: kVoxelPrimary,
-                backgroundColor: Colors.white12,
+                backgroundColor: kVoxelLayer,
               ),
             ),
           ),
@@ -1531,7 +1531,7 @@ class MeshyPromptPanel extends StatelessWidget {
                       onPressed: onCollapse,
                       icon: const Icon(
                         Icons.expand_more_rounded,
-                        color: Colors.white54,
+                        color: kVoxelTextQuiet,
                       ),
                     ),
                 ],
@@ -1553,10 +1553,7 @@ class MeshyPromptPanel extends StatelessWidget {
                   vertical: 8,
                 ),
                 hintText: 'Describe an object, e.g. a carved jade fox',
-                hintStyle: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.4),
-                  fontSize: 12,
-                ),
+                hintStyle: TextStyle(color: kVoxelTextQuiet, fontSize: 12),
                 filled: true,
                 fillColor: Colors.black.withValues(alpha: 0.3),
                 border: const OutlineInputBorder(),
@@ -1599,15 +1596,12 @@ class MeshyPromptPanel extends StatelessWidget {
                 value: progress,
                 minHeight: 3,
                 color: kVoxelPrimary,
-                backgroundColor: Colors.white12,
+                backgroundColor: kVoxelLayer,
               ),
               const SizedBox(height: 3),
               Text(
                 'Takes a few minutes. You can switch screens; it keeps going.',
-                style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.5),
-                  fontSize: 10,
-                ),
+                style: TextStyle(color: kVoxelTextQuiet, fontSize: 10),
               ),
             ],
             if (errorText != null) ...[
@@ -1730,7 +1724,7 @@ class ModelLibraryPanel extends StatelessWidget {
                       onPressed: onRefresh,
                       icon: const Icon(
                         Icons.refresh_rounded,
-                        color: Colors.white70,
+                        color: kVoxelTextSoft,
                       ),
                     ),
                 ],
@@ -1745,7 +1739,7 @@ class ModelLibraryPanel extends StatelessWidget {
                     const Icon(
                       Icons.cloud_off_rounded,
                       size: 11,
-                      color: Colors.white54,
+                      color: kVoxelTextQuiet,
                     ),
                     const SizedBox(width: 5),
                     Flexible(
@@ -1755,10 +1749,7 @@ class ModelLibraryPanel extends StatelessWidget {
                           kOfflineLibraryNote,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: Colors.white.withValues(alpha: 0.7),
-                            fontSize: 10,
-                          ),
+                          style: TextStyle(color: kVoxelTextSoft, fontSize: 10),
                         ),
                       ),
                     ),
@@ -1777,7 +1768,7 @@ class ModelLibraryPanel extends StatelessWidget {
                           ? Icons.wifi_rounded
                           : Icons.wifi_find_rounded,
                       size: 11,
-                      color: serverConnected ? kVoxelPrimary : Colors.white54,
+                      color: serverConnected ? kVoxelPrimary : kVoxelTextQuiet,
                     ),
                     const SizedBox(width: 5),
                     Flexible(
@@ -1785,10 +1776,7 @@ class ModelLibraryPanel extends StatelessWidget {
                         serverStatus!,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.7),
-                          fontSize: 10,
-                        ),
+                        style: TextStyle(color: kVoxelTextSoft, fontSize: 10),
                       ),
                     ),
                     const SizedBox(width: 6),
@@ -1846,7 +1834,7 @@ class ModelLibraryPanel extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 13, color: Colors.white54),
+          Icon(icon, size: 13, color: kVoxelTextQuiet),
           const SizedBox(width: 6),
           Flexible(
             child: Tooltip(
@@ -1856,9 +1844,7 @@ class ModelLibraryPanel extends StatelessWidget {
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  color: error != null
-                      ? kVoxelError
-                      : Colors.white.withValues(alpha: 0.65),
+                  color: error != null ? kVoxelError : kVoxelTextSoft,
                   fontSize: 10.5,
                 ),
               ),

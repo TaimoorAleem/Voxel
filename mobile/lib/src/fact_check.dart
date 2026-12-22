@@ -372,9 +372,7 @@ class _StepCard extends StatelessWidget {
         duration: fade,
         padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
         decoration: BoxDecoration(
-          color: isCurrent
-              ? kIbmBlue.withValues(alpha: 0.35)
-              : Colors.white.withValues(alpha: 0.06),
+          color: isCurrent ? kIbmBlue.withValues(alpha: 0.35) : kVoxelLayer,
           borderRadius: BorderRadius.circular(8),
           border: Border.all(
             color: isCurrent ? kVoxelPrimary : Colors.transparent,
@@ -393,7 +391,7 @@ class _StepCard extends StatelessWidget {
                               ? Icons.remove_circle_outline_rounded
                               : Icons.check_circle_rounded,
                           size: 18,
-                          color: isSkipped ? Colors.white60 : _kSupported,
+                          color: isSkipped ? kVoxelTextQuiet : _kSupported,
                         )
                       : isCurrent
                       ? const Padding(
@@ -483,7 +481,7 @@ class _ResultBanner extends StatelessWidget {
           ? _kDummyYellow
           : wasScored
           ? kIbmBlue
-          : Colors.white24,
+          : kVoxelBorder,
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       child: Text(
         isDummy
@@ -512,8 +510,8 @@ class _FactResult extends StatelessWidget {
     final fact = this.score;
     final score = fact?.score;
     final (String text, Color color) = switch ((fact, score)) {
-      (null, _) => ('Not in curriculum', Colors.white60),
-      (_, null) => ('Could not be scored', Colors.white60),
+      (null, _) => ('Not in curriculum', kVoxelTextQuiet),
+      (_, null) => ('Could not be scored', kVoxelTextQuiet),
       (_, final double value) when value < result.passMark => (
         'Needs review',
         kVoxelError,
@@ -641,7 +639,7 @@ class _FactSource extends StatelessWidget {
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         style: const TextStyle(
-          color: Colors.white54,
+          color: kVoxelTextQuiet,
           fontSize: 11.5,
           letterSpacing: 0,
           height: 1.2,
