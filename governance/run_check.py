@@ -108,6 +108,8 @@ def find_instance(api_key):
     found = [r for r in listing.json()["resources"] if ":aiopenscale:" in r["crn"]]
     if not found:
         sys.exit("This key cannot see a watsonx.governance instance.")
+    # An account can also hold an instance that is still being set up.
+    found.sort(key=lambda r: r["state"] != "active")
     if found[0]["state"] != "active":
         sys.exit(f"watsonx.governance is not ready yet (state: {found[0]['state']}).")
     return found[0]["guid"], found[0]["region_id"]
