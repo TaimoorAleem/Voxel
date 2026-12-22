@@ -23,6 +23,7 @@ class CheckableFactsPanel extends StatefulWidget {
     this.error,
     this.onRetry,
     this.onClose,
+    this.onPlan,
     this.onCheck,
   });
 
@@ -33,7 +34,13 @@ class CheckableFactsPanel extends StatefulWidget {
   final String? error;
   final VoidCallback? onRetry;
   final VoidCallback? onClose;
+
+  /// Reads what a check will do. Both this and [onCheck] are needed to check.
+  final Future<FactCheckPlan> Function()? onPlan;
   final Future<FactCheckResult> Function()? onCheck;
+
+  /// Each step stays on screen at least this long, so an audience can read it.
+  static const Duration stepTime = Duration(milliseconds: 1600);
 
   @override
   State<CheckableFactsPanel> createState() => _CheckableFactsPanelState();
@@ -43,6 +50,9 @@ class _CheckableFactsPanelState extends State<CheckableFactsPanel> {
   FactCheckResult? _result;
   String? _checkError;
   bool _checking = false;
+  int _step = 0;
+  FactCheckPlan? _plan;
+  bool _expanded = true;
 
   @override
   void didUpdateWidget(CheckableFactsPanel oldWidget) {
@@ -53,60 +63,103 @@ class _CheckableFactsPanelState extends State<CheckableFactsPanel> {
     }
   }
 
+  /// Runs the check one step at a time. A step moves on when its own work is
+  /// done and it has been shown for [CheckableFactsPanel.stepTime].
   Future<void> _check() async {
+    final onPlan = widget.onPlan;
     final onCheck = widget.onCheck;
-    if (onCheck == null) return;
+    if (onPlan == null || onCheck == null) return;
     final topic = widget.topic;
+    bool stopped() => !mounted || topic != widget.topic;
+
+    Future<T> show<T>(int step, Future<T> work) async {
+      if (!stopped()) setState(() => _step = step);
+      final (result, _) = await (
+        work,
+        Future<void>.delayed(CheckableFactsPanel.stepTime),
+      ).wait;
+      return result;
+    }
+
     setState(() {
       _checking = true;
+      _expanded = true;
+      _plan = null;
       _checkError = null;
     });
     FactCheckResult? result;
     String? error;
     try {
-      result = await onCheck();
-    } on MeshyProxyException catch (e) {
-      error = e.message;
-    } on Exception {
-      error = 'The Voxel server cannot be reached.';
+      final plan = await show(0, onPlan());
+      if (!stopped()) setState(() => _plan = plan);
+      await show(1, Future<void>.value());
+      if (!stopped()) result = await show(2, onCheck());
+      await show(3, Future<void>.value());
+    } on ParallelWaitError<dynamic, (AsyncError?, AsyncError?)> catch (e) {
+      final cause = e.errors.$1?.error;
+      error = cause is MeshyProxyException
+          ? cause.message
+          : 'The Voxel server cannot be reached.';
     }
     if (!mounted) return;
     setState(() {
       _checking = false;
       if (topic != widget.topic) return;
-      _result = result;
+      _result = error == null ? result : null;
       _checkError = error;
     });
   }
 
+  /// The facts to show: after a check, the ones to review come first, then
+  /// the other scored facts, so the result is in view without scrolling.
+  List<String> get _orderedFacts {
+    final result = _result;
+    if (result == null) return widget.facts;
+    int rank(String fact) => _needsReview(result, fact)
+        ? 0
+        : result.scores.containsKey(fact)
+        ? 1
+        : 2;
+    return <String>[
+      for (var r = 0; r < 3; r++) ...widget.facts.where((f) => rank(f) == r),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
-    final enabled = widget.onCheck != null && widget.facts.isNotEmpty;
-    final result = _result;
-    final firstFlagged = result == null
-        ? -1
-        : widget.facts.indexWhere((fact) => _needsReview(result, fact));
+    final enabled =
+        widget.onPlan != null &&
+        widget.onCheck != null &&
+        widget.facts.isNotEmpty;
+    final result = enabled ? _result : null;
+    final facts = _orderedFacts;
     return FactsPanel(
       topic: widget.topic,
-      facts: widget.facts,
+      facts: facts,
       source: widget.source,
       loading: widget.loading,
       error: widget.error,
       onRetry: widget.onRetry,
       onClose: widget.onClose,
       action: enabled ? _buildAction(result) : null,
-      factHeader: enabled && result != null
-          ? (index) => _FactResult(
-              result: result,
-              score: result.scores[widget.facts[index]],
+      factLeading: result == null
+          ? null
+          : (i) => _FactResult(result: result, score: result.scores[facts[i]]),
+      factFooter: result == null
+          ? null
+          : (i) => _FactSource(result.scores[facts[i]]?.sourceTitle),
+      isFlagged: result == null ? null : (i) => _needsReview(result, facts[i]),
+      body: _checking
+          ? _CheckSteps(
+              step: _step,
+              facts: widget.facts,
+              writtenBy: widget.source,
+              plan: _plan,
             )
           : null,
-      factFooter: enabled && result != null
-          ? (index) =>
-                _FactSource(result.scores[widget.facts[index]]?.sourceTitle)
-          : null,
       sideways: true,
-      focusedFact: firstFlagged < 0 ? null : firstFlagged,
+      expanded: _expanded,
+      onToggleExpanded: () => setState(() => _expanded = !_expanded),
     );
   }
 
@@ -139,6 +192,218 @@ bool _needsReview(FactCheckResult result, String fact) {
   return score != null && score < result.passMark;
 }
 
+/// The steps of a running check, side by side, with the current one lit.
+class _CheckSteps extends StatelessWidget {
+  const _CheckSteps({
+    required this.step,
+    required this.facts,
+    required this.writtenBy,
+    required this.plan,
+  });
+
+  final int step;
+  final List<String> facts;
+  final String? writtenBy;
+
+  /// Null until the first step is done.
+  final FactCheckPlan? plan;
+
+  static const double _gap = 10;
+  static const double _minWidth = 140;
+
+  String get _author => (writtenBy ?? '').toLowerCase().contains('granite')
+      ? 'IBM Granite'
+      : 'AI';
+
+  String _sourceText(FactCheckPlan plan) {
+    final titles = <String>{for (final fact in facts) ?plan.sources[fact]};
+    final covered = facts.where(plan.sources.containsKey).length;
+    final verb = covered == 1 ? 'has' : 'have';
+    // With several sources there is only room for who published them.
+    final names = titles.length == 1
+        ? titles.first
+        : titles.map((title) => title.split(',').first).join(' and ');
+    return '$covered of ${facts.length} facts $verb a source: $names';
+  }
+
+  String _scoreText(FactCheckPlan plan) {
+    if (plan.isDummy) {
+      return 'DUMMY scores, standing in for watsonx.governance';
+    }
+    final savedAt = plan.savedRunAt;
+    if (savedAt == null) {
+      return '${plan.service} compares each fact with its source';
+    }
+    return 'Saved result from ${plan.service}, ${_date(savedAt)}';
+  }
+
+  static String _date(DateTime day) {
+    const months = <String>[
+      'January', 'February', 'March', 'April', 'May', 'June', 'July', //
+      'August', 'September', 'October', 'November', 'December',
+    ];
+    return '${months[day.month - 1]} ${day.day}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final plan = this.plan;
+    final steps = <(String, String, bool)>[
+      ('Read the facts', '${facts.length} facts written by $_author', false),
+      ('Open the sources', plan == null ? '' : _sourceText(plan), false),
+      (
+        'Score each fact',
+        plan == null ? '' : _scoreText(plan),
+        plan?.isDummy ?? false,
+      ),
+      (
+        'Apply pass mark',
+        plan == null
+            ? ''
+            : 'Below ${plan.passMark.toStringAsFixed(2)}, a person should '
+                  'review the fact',
+        false,
+      ),
+    ];
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width =
+            (constraints.maxWidth - _gap * (steps.length - 1)) / steps.length;
+        return SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.only(bottom: 9),
+          child: IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: _gap,
+              children: [
+                for (final (i, (title, detail, dummy)) in steps.indexed)
+                  SizedBox(
+                    width: width < _minWidth ? _minWidth : width,
+                    child: _StepCard(
+                      number: i + 1,
+                      title: title,
+                      detail: detail,
+                      isDummy: dummy,
+                      isDone: i < step,
+                      isCurrent: i == step,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _StepCard extends StatelessWidget {
+  const _StepCard({
+    required this.number,
+    required this.title,
+    required this.detail,
+    required this.isDummy,
+    required this.isDone,
+    required this.isCurrent,
+  });
+
+  final int number;
+  final String title;
+  final String detail;
+  final bool isDummy;
+  final bool isDone;
+  final bool isCurrent;
+
+  @override
+  Widget build(BuildContext context) {
+    final reached = isDone || isCurrent;
+    return AnimatedOpacity(
+      opacity: reached ? 1 : 0.4,
+      duration: const Duration(milliseconds: 300),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 300),
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+        decoration: BoxDecoration(
+          color: isCurrent
+              ? kIbmBlue.withValues(alpha: 0.35)
+              : Colors.white.withValues(alpha: 0.06),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(
+            color: isCurrent ? kVoxelPrimary : Colors.transparent,
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                SizedBox.square(
+                  dimension: 18,
+                  child: isDone
+                      ? const Icon(
+                          Icons.check_circle_rounded,
+                          size: 18,
+                          color: _kSupported,
+                        )
+                      : isCurrent
+                      ? const Padding(
+                          padding: EdgeInsets.all(2),
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : Center(
+                          child: Text(
+                            '$number',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 13,
+                              height: 1,
+                            ),
+                          ),
+                        ),
+                ),
+                const SizedBox(width: 7),
+                Expanded(
+                  child: Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
+                      letterSpacing: 0,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            // Room for three lines, so the panel keeps its height.
+            ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 3 * 12 * 1.35),
+              child: Text(
+                reached ? detail : '',
+                maxLines: 4,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: isDummy ? _kDummyYellow : const Color(0xFFE0E0E0),
+                  fontSize: 12,
+                  height: 1.35,
+                  letterSpacing: 0,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _ResultBanner extends StatelessWidget {
   const _ResultBanner({required this.result});
 
@@ -155,8 +420,8 @@ class _ResultBanner extends StatelessWidget {
             : 'Scored by ${result.service}',
         style: TextStyle(
           color: result.isDummy ? kVoxelBackground : Colors.white,
-          fontSize: 13,
-          fontWeight: FontWeight.w700,
+          fontSize: 12,
+          fontWeight: FontWeight.w500,
         ),
       ),
     );
@@ -174,27 +439,51 @@ class _FactResult extends StatelessWidget {
     final fact = this.score;
     final score = fact?.score;
     final (String text, Color color) = switch ((fact, score)) {
-      (null, _) => ('No source yet', Colors.white70),
-      (_, null) => ('Could not be scored', Colors.white70),
+      (null, _) => ('No source yet', Colors.white60),
+      (_, null) => ('Could not be scored', Colors.white60),
       (_, final double value) when value < result.passMark => (
-        '${value.toStringAsFixed(2)}  Needs review',
+        'Needs review',
         kVoxelError,
       ),
-      (_, final double value) => (
-        '${value.toStringAsFixed(2)}  Supported',
-        _kSupported,
-      ),
+      _ => ('Supported', _kSupported),
     };
-    final dummy = result.isDummy && score != null;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 2),
-      child: Text(
-        dummy ? '$text  (dummy)' : text,
-        style: TextStyle(
-          color: color,
-          fontSize: 14,
-          fontWeight: FontWeight.w700,
-        ),
+    return SizedBox(
+      width: score == null ? 50 : 76,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (score != null)
+            Text(
+              score.toStringAsFixed(2),
+              style: TextStyle(
+                color: color,
+                fontSize: 24,
+                fontWeight: FontWeight.w500,
+                height: 1,
+              ),
+            ),
+          if (score != null) const SizedBox(height: 5),
+          Text(
+            text,
+            style: TextStyle(
+              color: color,
+              fontSize: 11.5,
+              fontWeight: FontWeight.w500,
+              letterSpacing: 0,
+              height: 1.3,
+            ),
+          ),
+          if (score != null && result.isDummy)
+            const Text(
+              'dummy score',
+              style: TextStyle(
+                color: _kDummyYellow,
+                fontSize: 11.5,
+                letterSpacing: 0,
+                height: 1.3,
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -210,15 +499,16 @@ class _FactSource extends StatelessWidget {
     final title = this.title;
     if (title == null || title.isEmpty) return const SizedBox.shrink();
     return Padding(
-      padding: const EdgeInsets.only(top: 2),
+      padding: const EdgeInsets.only(top: 4),
       child: Text(
         'Source: $title',
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         style: const TextStyle(
-          color: Colors.white70,
-          fontSize: 12,
-          height: 1.3,
+          color: Colors.white54,
+          fontSize: 11.5,
+          letterSpacing: 0,
+          height: 1.2,
         ),
       ),
     );

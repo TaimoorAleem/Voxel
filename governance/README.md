@@ -1,8 +1,8 @@
 # watsonx.governance check
 
 Scores facts Voxel already saved against trusted sources, using the real IBM
-watsonx.governance faithfulness metric. It is separate from the app: it only
-reads `server/models/index.json` and `server/.env.local`.
+watsonx.governance faithfulness metric. It only reads `server/models/index.json`,
+`mobile/assets/saturn_v_facts.json` and `server/.env.local`.
 
 - `check_setup.json`: facts, sources, method and pass mark, committed before the first run
 - `run_check.py`: scores once and saves a new file in `results/` (`--dry-run` calls nothing)
@@ -16,5 +16,5 @@ the source does not support the fact. It does not prove the fact false.
 
 Setup: `python -m venv .venv`, then
 `.venv\Scripts\python -m pip install "ibm-watsonx-gov[metrics]==1.5.2"`.
-Save the two sources named in `check_setup.json` in `sources/` (not committed).
+Save the sources named in `check_setup.json` in `sources/` (not committed).
 Needs `pdftotext`, which comes with Git for Windows.

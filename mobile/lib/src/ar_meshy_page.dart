@@ -1171,10 +1171,10 @@ class _ARMeshyPageState extends State<ARMeshyPage> with WidgetsBindingObserver {
                       !factsShown ||
                       _sessionState != ARSessionState.placed ||
                       _isGenerating;
-                  // Under half the height, so the model stays in view.
+                  // At most half the height, so the model stays in view.
                   final factsMaxHeight = math
                       .min(
-                        constraints.maxHeight * 0.47,
+                        constraints.maxHeight * 0.5,
                         constraints.maxHeight -
                             (showLibrary ? libraryReserve : 0),
                       )
@@ -1209,6 +1209,7 @@ class _ARMeshyPageState extends State<ARMeshyPage> with WidgetsBindingObserver {
                                   onRetry: () => _ensureFacts(force: true),
                                   onClose: () =>
                                       setState(() => _factsVisible = false),
+                                  onPlan: _meshyClient?.planFactCheck,
                                   onCheck: _meshyClient?.checkFacts,
                                 ),
                               ),

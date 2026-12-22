@@ -7,6 +7,8 @@ Then open http://localhost:8090
 
 Both modes return the same JSON from POST /api/score. Dummy replies carry
 "dummy": true, and the page labels anything not marked "dummy": false.
+GET /api/plan opens the facts and sources and says what a check will do, so
+the app can show each step.
 In governance mode the first complete run is saved and reused, so pressing the
 button again shows the same result and works without internet.
 """
@@ -28,7 +30,7 @@ RESET = '<form method="post" action="/reset"><button class="quiet">Start over</b
 def dummy_scores(setup, rows):
     scores = {row["record_id"]: make_report.SAMPLE_SCORES[row["record_id"].rsplit("-", 1)[0]]
               for row in rows}
-    return run_check.make_record(setup, rows, scores, "Local dummy server", "none", dummy=True)
+    return run_check.make_record(setup, rows, scores, run_check.LOCAL_SERVICE, "none", dummy=True)
 
 
 def governance_scores(setup, rows):
@@ -53,6 +55,19 @@ class Scorer:
         self.lock = threading.Lock()
         self.record = None
         self.error = ""
+
+    def plan(self):
+        """What a check will do. Opens the saved facts and the sources again."""
+        dummy = self.mode == "dummy"
+        saved = None if dummy else make_report.first_complete(make_report.load_runs())
+        return {
+            "dummy": dummy,
+            "service": run_check.LOCAL_SERVICE if dummy else run_check.REAL_SERVICE,
+            "pass_mark": self.setup["pass_mark"],
+            "saved_run_at": saved["ran_at"] if saved else None,
+            "facts": [{"fact": row["generated_text"], "source_title": row["source_title"]}
+                      for row in run_check.build_rows(self.setup)],
+        }
 
     def score(self):
         with self.lock:
@@ -91,6 +106,12 @@ def handler(scorer):
         def do_GET(self):
             if self.path == "/":
                 self.reply(200, scorer.page(), "text/html")
+            elif self.path == "/api/plan":
+                try:
+                    status, body = 200, scorer.plan()
+                except (Exception, SystemExit) as error:
+                    status, body = 502, {"error": str(error) or type(error).__name__}
+                self.reply(status, json.dumps(body, ensure_ascii=False), "application/json")
             else:
                 self.reply(404, "Not found", "text/plain")
 

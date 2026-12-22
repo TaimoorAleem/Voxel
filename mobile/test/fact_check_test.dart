@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -32,8 +33,23 @@ Map<String, dynamic> _reply({Object? dummy = true, double score = 0.1}) =>
       ],
     };
 
+Map<String, dynamic> _planReply({Object? dummy = true, String? savedRunAt}) =>
+    <String, dynamic>{
+      'dummy': ?dummy,
+      'service': 'IBM watsonx.governance',
+      'pass_mark': 0.7,
+      'saved_run_at': savedRunAt,
+      'facts': <Map<String, Object?>>[
+        <String, Object?>{
+          'fact': 'A disputed claim.',
+          'source_title': 'A trusted paper',
+        },
+      ],
+    };
+
 Widget _app({
   bool hasServer = true,
+  Future<FactCheckPlan> Function()? plan,
   Future<FactCheckResult> Function()? check,
   double width = 300,
   List<String> facts = _facts,
@@ -43,12 +59,19 @@ Widget _app({
     body: SizedBox(
       width: width,
       height: height,
-      child: CheckableFactsPanel(
-        topic: 'door lock',
-        facts: facts,
-        onCheck: hasServer
-            ? check ?? () async => FactCheckResult.fromJson(_reply())
-            : null,
+      child: Align(
+        alignment: Alignment.topLeft,
+        child: CheckableFactsPanel(
+          topic: 'door lock',
+          facts: facts,
+          source: 'IBM watsonx.ai (ibm/granite-4-h-small)',
+          onPlan: hasServer
+              ? plan ?? () async => FactCheckPlan.fromJson(_planReply())
+              : null,
+          onCheck: hasServer
+              ? check ?? () async => FactCheckResult.fromJson(_reply())
+              : null,
+        ),
       ),
     ),
   ),
@@ -67,7 +90,9 @@ void main() {
     await tester.tap(find.text('CHECK FACTS'));
     await tester.pumpAndSettle();
     expect(find.text('DUMMY SCORES, not real'), findsOneWidget);
-    expect(find.text('0.10  Needs review  (dummy)'), findsOneWidget);
+    expect(find.text('0.10'), findsOneWidget);
+    expect(find.text('Needs review'), findsOneWidget);
+    expect(find.text('dummy score'), findsOneWidget);
     expect(find.text('No source yet'), findsNWidgets(2));
   });
 
@@ -97,7 +122,7 @@ void main() {
       find.text('Scored by IBM watsonx.governance (us-south)'),
       findsOneWidget,
     );
-    expect(find.text('0.70  Supported'), findsOneWidget);
+    expect(find.text('0.70'), findsOneWidget);
     expect(
       find.textContaining(RegExp('dummy', caseSensitive: false)),
       findsNothing,
@@ -143,37 +168,167 @@ void main() {
     expect(tester.getRect(last).right, lessThan(panel.right));
   });
 
-  testWidgets('jumps to the first fact that needs review', (tester) async {
+  testWidgets('shows the fact to review first, without scrolling', (
+    tester,
+  ) async {
     await tester.pumpWidget(_app(width: 690, facts: _longFacts));
     await tester.tap(find.text('CHECK FACTS'));
     await tester.pumpAndSettle();
     final panel = tester.getRect(find.byType(FactsPanel));
-    final score = tester.getRect(find.text('0.10  Needs review  (dummy)'));
+    final score = tester.getRect(find.text('0.10'));
     final claim = tester.getRect(find.textContaining('A disputed claim.'));
     expect(claim.left, greaterThanOrEqualTo(panel.left));
     expect(claim.right, lessThanOrEqualTo(panel.right));
-    expect(score.bottom, lessThanOrEqualTo(claim.top));
+    expect(score.right, lessThanOrEqualTo(claim.left));
+    expect(score.left, greaterThanOrEqualTo(panel.left));
+    final next = tester.getRect(find.textContaining('Fact 1'));
+    expect(next.left, greaterThan(claim.right));
+    final row = tester.state<ScrollableState>(
+      find
+          .ancestor(of: find.text('0.10'), matching: find.byType(Scrollable))
+          .first,
+    );
+    expect(row.position.axis, Axis.horizontal);
+    expect(row.position.pixels, 0);
     expect(tester.takeException(), isNull);
   });
 
   testWidgets('a wide panel puts the button on the title row', (tester) async {
     await tester.pumpWidget(_app(width: 690));
-    final title = tester.getRect(find.text('DOOR LOCK'));
+    final title = tester.getRect(find.text('Door lock'));
     final button = tester.getRect(find.text('CHECK FACTS'));
     expect(button.top, lessThan(title.bottom));
     expect(button.left, greaterThan(title.right));
   });
 
+  testWidgets('shrinks to the title bar and expands again', (tester) async {
+    await tester.pumpWidget(_app(width: 690));
+    double height() => tester.getSize(find.byType(FactsPanel)).height;
+    final full = height();
+
+    await tester.tap(find.byTooltip('Shrink facts'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Fact one.'), findsNothing);
+    expect(find.text('Door lock'), findsOneWidget);
+    expect(height(), lessThan(full / 2));
+
+    await tester.tap(find.byTooltip('Expand facts'));
+    await tester.pumpAndSettle();
+    expect(height(), full);
+  });
+
+  testWidgets('checking a shrunk panel expands it to show the result', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_app(width: 690));
+    await tester.tap(find.byTooltip('Shrink facts'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('CHECK FACTS'));
+    await tester.pumpAndSettle();
+    expect(find.text('0.10'), findsOneWidget);
+  });
+
+  testWidgets('shows each step while it happens', (tester) async {
+    final scoring = Completer<FactCheckResult>();
+    await tester.pumpWidget(_app(width: 690, check: () => scoring.future));
+    await tester.tap(find.text('CHECK FACTS'));
+    await tester.pump();
+    expect(find.text('3 facts written by IBM Granite'), findsOneWidget);
+    expect(find.textContaining('Fact one.'), findsNothing);
+    expect(find.textContaining('A trusted paper'), findsNothing);
+
+    await tester.pump(CheckableFactsPanel.stepTime);
+    await tester.pump();
+    expect(
+      find.text('1 of 3 facts has a source: A trusted paper'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('DUMMY'), findsNothing);
+
+    await tester.pump(CheckableFactsPanel.stepTime);
+    await tester.pump();
+    expect(find.textContaining('DUMMY scores, standing in'), findsOneWidget);
+
+    // Scoring takes as long as it takes.
+    await tester.pump(const Duration(seconds: 30));
+    expect(find.textContaining('Below 0.70'), findsNothing);
+    scoring.complete(FactCheckResult.fromJson(_reply()));
+    await tester.pump();
+    await tester.pump();
+    expect(find.textContaining('Below 0.70'), findsOneWidget);
+    expect(find.text('0.10'), findsNothing);
+
+    await tester.pumpAndSettle();
+    expect(find.text('0.10'), findsOneWidget);
+    expect(find.text('Read the facts'), findsNothing);
+  });
+
+  testWidgets('real scoring is described as real, and a saved run as saved', (
+    tester,
+  ) async {
+    Future<void> toScoring(String? savedRunAt) async {
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        _app(
+          width: 690,
+          plan: () async => FactCheckPlan.fromJson(
+            _planReply(dummy: false, savedRunAt: savedRunAt),
+          ),
+          check: () async => FactCheckResult.fromJson(_reply(dummy: false)),
+        ),
+      );
+      await tester.tap(find.text('CHECK FACTS'));
+      await tester.pump();
+      for (var i = 0; i < 2; i++) {
+        await tester.pump(CheckableFactsPanel.stepTime);
+        await tester.pump();
+      }
+    }
+
+    await toScoring(null);
+    expect(
+      find.text('IBM watsonx.governance compares each fact with its source'),
+      findsOneWidget,
+    );
+    await tester.pumpAndSettle();
+
+    await toScoring('2026-12-22T21:14:00');
+    expect(
+      find.text('Saved result from IBM watsonx.governance, December 22'),
+      findsOneWidget,
+    );
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('stops when the sources cannot be opened', (tester) async {
+    var checks = 0;
+    await tester.pumpWidget(
+      _app(
+        plan: () async => throw const MeshyProxyException('No source file.'),
+        check: () async {
+          checks++;
+          return FactCheckResult.fromJson(_reply());
+        },
+      ),
+    );
+    await tester.tap(find.text('CHECK FACTS'));
+    await tester.pumpAndSettle();
+    expect(find.text('Not checked. No source file.'), findsOneWidget);
+    expect(checks, 0);
+  });
+
   group('checkFacts', () {
     late HttpServer server;
     late int status;
+    var method = 'POST';
     late Map<String, dynamic> body;
 
     setUp(() async {
       HttpOverrides.global = null;
+      method = 'POST';
       server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       server.listen((request) async {
-        expect(request.method, 'POST');
+        expect(request.method, method);
         expect(request.uri.path, '/api/fact-check');
         request.response.statusCode = status;
         request.response.headers.contentType = ContentType.json;
@@ -192,6 +347,17 @@ void main() {
       final result = await client().checkFacts();
       expect(result.isDummy, isTrue);
       expect(result.scores['A disputed claim.']!.score, 0.1);
+    });
+
+    test('reads the plan', () async {
+      method = 'GET';
+      status = 200;
+      body = _planReply(dummy: null);
+      final plan = await client().planFactCheck();
+      expect(plan.isDummy, isTrue);
+      expect(plan.passMark, 0.7);
+      expect(plan.savedRunAt, isNull);
+      expect(plan.sources, {'A disputed claim.': 'A trusted paper'});
     });
 
     test('passes on the server error', () async {

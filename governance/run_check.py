@@ -3,7 +3,7 @@
   python run_check.py --dry-run   show exactly what would be sent, call nothing
   python run_check.py             score once and save the result
 
-Reads server/models/index.json and server/.env.local but never changes them.
+Reads the saved facts and server/.env.local but never changes them.
 Every run is saved as a new file in results/, so no run can be hidden.
 """
 import argparse
@@ -19,6 +19,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 SERVER = HERE.parent / "server"
+LOCAL_SERVICE = "Local dummy server"
+REAL_SERVICE = "IBM watsonx.governance"
 
 
 def squash(text):
@@ -63,21 +65,29 @@ def source_passages(source):
     return found
 
 
+def saved_facts(check):
+    """The topic, the facts and who wrote them, for one entry in check_setup.json."""
+    if "facts_file" in check:
+        saved = json.loads((HERE.parent / check["facts_file"]).read_text(encoding="utf-8"))
+        return saved["topic"], saved["facts"], saved["source"]
+    models = json.loads((SERVER / "models" / "index.json").read_text(encoding="utf-8"))
+    model = next(model for model in models if model["id"] == check["model_id"])
+    return model["prompt"], model["facts"], model["factsSource"]
+
+
 def build_rows(setup):
-    saved = json.loads((SERVER / "models" / "index.json").read_text(encoding="utf-8"))
-    models = {model["id"]: model for model in saved}
     rows = []
     for check in setup["checks"]:
-        model = models[check["model_id"]]
+        topic, facts, written_by = saved_facts(check)
         context = source_passages(check["source"])
         for number in check["fact_numbers"]:
             rows.append({
                 "record_id": f"{check['id']}-{number}",
-                "input_text": f"Write facts about: {model['prompt']}",
-                "generated_text": model["facts"][number - 1],
+                "input_text": f"Write facts about: {topic}",
+                "generated_text": facts[number - 1],
                 "context": context,
-                "topic": model["prompt"],
-                "written_by": model["factsSource"],
+                "topic": topic,
+                "written_by": written_by,
                 "source_title": check["source"]["title"],
                 "source_url": check["source"]["url"],
                 "why": check["why"],
@@ -161,7 +171,7 @@ def score_with_governance(setup, rows):
 
     record = make_record(
         setup, rows, {k: r.get("value") for k, r in by_id.items()},
-        f"IBM watsonx.governance ({region})",
+        f"{REAL_SERVICE} ({region})",
         "ibm-watsonx-gov " + version("ibm-watsonx-gov"), dummy=False,
         errors={k: r.get("errors") for k, r in by_id.items()})
     ran_at = datetime.datetime.fromisoformat(record["ran_at"])

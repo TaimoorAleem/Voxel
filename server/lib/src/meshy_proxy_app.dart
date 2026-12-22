@@ -76,8 +76,9 @@ class MeshyProxyApp {
       return _createFacts(request);
     }
 
-    if (request.method == 'POST' && request.url.path == 'api/fact-check') {
-      return _checkFacts();
+    if (request.url.path == 'api/fact-check') {
+      if (request.method == 'GET') return _askScorer('GET', '/api/plan');
+      if (request.method == 'POST') return _askScorer('POST', '/api/score');
     }
 
     if (request.method == 'GET' && request.url.path == 'api/models') {
@@ -235,7 +236,7 @@ class MeshyProxyApp {
 
   /// Passes the check to the scoring server and returns its reply as it is,
   /// including whether the scores are dummy or real.
-  Future<Response> _checkFacts() async {
+  Future<Response> _askScorer(String method, String path) async {
     final uri = _factCheckUri;
     if (uri == null) {
       return _jsonResponse(HttpStatus.serviceUnavailable, <String, Object?>{
@@ -244,14 +245,14 @@ class MeshyProxyApp {
     }
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 5);
     try {
-      final request = await client.postUrl(uri.replace(path: '/api/score'));
+      final request = await client.openUrl(method, uri.replace(path: path));
       request.contentLength = 0;
       final response = await request.close().timeout(_factCheckTimeout);
       final body = jsonDecode(await response.transform(utf8.decoder).join());
       if (body is! Map<String, dynamic>) {
         throw const FormatException('not a JSON object');
       }
-      stdout.writeln('[fact-check] HTTP ${response.statusCode}');
+      stdout.writeln('[fact-check] $path HTTP ${response.statusCode}');
       return _jsonResponse(response.statusCode, body);
     } on Exception catch (error) {
       stdout.writeln('[fact-check] error=$error');

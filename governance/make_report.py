@@ -16,11 +16,14 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
+from run_check import saved_facts
+
 HERE = Path(__file__).resolve().parent
 
 # Made-up scores for the layout. Round numbers on purpose, so they look like
 # placeholders. They are not a prediction of what governance will return.
-SAMPLE_SCORES = {"lock": 0.1, "red-panda": 0.9}
+# The low ones are for claims we read in the sources and found no support for.
+SAMPLE_SCORES = {"lock": 0.1, "red-panda": 0.9, "saturn-v": 0.9, "saturn-v-engines": 0.1}
 
 PAGE = """<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
@@ -113,10 +116,7 @@ def render(runs, controls=""):
 
 def render_sample():
     setup = json.loads((HERE / "check_setup.json").read_text(encoding="utf-8"))
-    saved = json.loads((HERE.parent / "server" / "models" / "index.json")
-                       .read_text(encoding="utf-8"))
-    models = {model["id"]: model for model in saved}
-    facts = [{"fact": models[check["model_id"]]["facts"][number - 1],
+    facts = [{"fact": saved_facts(check)[1][number - 1],
               "score": SAMPLE_SCORES[check["id"]],
               "source_title": check["source"]["title"],
               "source_url": check["source"]["url"]}

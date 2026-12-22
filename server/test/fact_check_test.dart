@@ -11,15 +11,17 @@ void main() {
   var status = 200;
   var reply = '';
   var delay = Duration.zero;
+  final asked = <String>[];
 
   setUp(() async {
     status = 200;
     reply = '{}';
     delay = Duration.zero;
+    asked.clear();
     scorer = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     scorerUri = Uri.parse('http://127.0.0.1:${scorer.port}');
     scorer.listen((request) async {
-      expect('${request.method} ${request.uri.path}', 'POST /api/score');
+      asked.add('${request.method} ${request.uri.path}');
       await Future<void>.delayed(delay);
       request.response.statusCode = status;
       request.response.write(reply);
@@ -28,14 +30,18 @@ void main() {
   });
   tearDown(() => scorer.close(force: true));
 
-  Future<(int, Map<String, dynamic>)> check(Uri? uri, {Duration? timeout}) async {
+  Future<(int, Map<String, dynamic>)> check(
+    Uri? uri, {
+    Duration? timeout,
+    String method = 'POST',
+  }) async {
     final app = MeshyProxyApp(
       meshyApi: MeshyHttpApi(apiKey: 'unused'),
       factCheckUri: uri,
       factCheckTimeout: timeout ?? const Duration(seconds: 5),
     );
     final response = await app.handler(
-      Request('POST', Uri.parse('http://localhost/api/fact-check')),
+      Request(method, Uri.parse('http://localhost/api/fact-check')),
     );
     return (
       response.statusCode,
@@ -48,6 +54,15 @@ void main() {
     final (code, body) = await check(scorerUri);
     expect(code, 200);
     expect(body['dummy'], isTrue);
+    expect(asked, ['POST /api/score']);
+  });
+
+  test('reads the plan before scoring', () async {
+    reply = '{"dummy": true, "pass_mark": 0.7, "facts": []}';
+    final (code, body) = await check(scorerUri, method: 'GET');
+    expect(code, 200);
+    expect(body['pass_mark'], 0.7);
+    expect(asked, ['GET /api/plan']);
   });
 
   test('passes on the reason scoring failed', () async {

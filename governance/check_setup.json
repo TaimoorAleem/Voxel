@@ -38,6 +38,41 @@
           "Red pandas are solitary except"
         ]
       }
+    },
+    {
+      "id": "saturn-v",
+      "facts_file": "mobile/assets/saturn_v_facts.json",
+      "fact_numbers": [1, 2, 4, 6],
+      "why": "First answer Granite gave for the Saturn V diagram. All six facts are scored, none left out.",
+      "source": {
+        "title": "NASA, What Was the Saturn V?",
+        "url": "https://www.nasa.gov/learning-resources/for-kids-and-students/what-was-the-saturn-v-grades-5-8/",
+        "file": "nasa-saturn-v.html",
+        "paragraphs_starting": [
+          "The Saturn V was a rocket NASA built",
+          "The Saturn V rocket was 111 meters",
+          "The Saturn V was developed at NASA",
+          "The first Saturn V launched with a crew",
+          "The Saturn V that launched the Skylab"
+        ]
+      }
+    },
+    {
+      "id": "saturn-v-engines",
+      "facts_file": "mobile/assets/saturn_v_facts.json",
+      "fact_numbers": [3, 5],
+      "why": "The two engine facts. The NASA page does not name the engines, so they use the Smithsonian page.",
+      "source": {
+        "title": "Smithsonian, Looking Closer at the Saturn V",
+        "url": "https://airandspace.si.edu/stories/editorial/looking-closer-saturn-v",
+        "file": "smithsonian-saturn-v.html",
+        "paragraphs_starting": [
+          "The crewed Apollo missions were each launched",
+          "First Stage: The five F-1 engines",
+          "Second Stage: The five J-2 engines",
+          "Third Stage: The one J-2 engine"
+        ]
+      }
     }
   ]
 }

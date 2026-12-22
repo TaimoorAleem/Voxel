@@ -1,0 +1,12 @@
+{
+  "topic": "Saturn V rocket",
+  "facts": [
+    "The Saturn V was the largest and most powerful rocket ever built, standing 363 feet tall.",
+    "It was developed by NASA in the 1960s to send astronauts to the Moon during the Apollo program.",
+    "The rocket had three stages, each powered by different types of engines to achieve the necessary speed and altitude.",
+    "It could carry a payload of over 45 tons to the Moon, making it essential for the Apollo missions.",
+    "The first stage of the Saturn V used five F-1 engines, which remain the most powerful liquid-fuel rocket engines ever built.",
+    "Only 13 Saturn V rockets were launched between 1967 and 1973, making each mission a rare and historic event."
+  ],
+  "source": "Langflow + IBM watsonx.ai (ibm/granite-4-h-small)"
+}

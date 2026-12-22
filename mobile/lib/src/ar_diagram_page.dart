@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io' show Platform;
 import 'dart:math' as math;
 
@@ -19,6 +20,7 @@ import 'package:vector_math/vector_math_64.dart' hide Colors;
 
 import 'package:genai/rocket_parts.dart';
 import 'ar_rocket_page.dart' show PartDetailSheet, RocketPartsSheet;
+import 'fact_check.dart';
 import 'meshy_proxy_client.dart';
 import 'server_locator.dart';
 import 'voxel_ui.dart';
@@ -50,6 +52,20 @@ const double kSaturnDiagramExtentMeters = 1.46;
 /// round from +Z towards +X.
 String saturnDiagramAsset(int variant) =>
     'assets/models/flashcards/saturn_diagram_$variant.gltf';
+
+/// Facts IBM Granite wrote about the Saturn V, saved so they can be checked
+/// against sources. `governance/check_setup.json` scores this same file, so
+/// the text must not change.
+Future<LessonFacts> loadSaturnFacts() async {
+  final json =
+      jsonDecode(await rootBundle.loadString('assets/saturn_v_facts.json'))
+          as Map<String, dynamic>;
+  return LessonFacts(
+    topic: json['topic'] as String,
+    facts: (json['facts'] as List).cast<String>(),
+    source: json['source'] as String,
+  );
+}
 
 /// Picks the diagram copy whose cards face the camera.
 ///
@@ -158,6 +174,8 @@ class _ARDiagramPageState extends State<ARDiagramPage>
   bool _isConfiguringSession = false;
   int _planeCount = 0;
   bool _showPlacementUi = true;
+  LessonFacts? _facts;
+  bool _factsVisible = false;
 
   // -------------------------------------------------------------------
   // Scale helpers
@@ -506,6 +524,15 @@ class _ARDiagramPageState extends State<ARDiagramPage>
 
   MeshyProxyClient? get _client => ServerLocator.instance.client;
 
+  Future<void> _toggleFacts() async {
+    final facts = _facts ?? await loadSaturnFacts();
+    if (!mounted) return;
+    setState(() {
+      _facts = facts;
+      _factsVisible = !_factsVisible;
+    });
+  }
+
   void _showInstrumentUnit() {
     final part = kRocketParts.firstWhere((p) => p.id == 'instrument_unit');
     _showPartDetail(part);
@@ -653,18 +680,39 @@ class _ARDiagramPageState extends State<ARDiagramPage>
                 padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
                 child: Stack(
                   children: [
-                    Positioned(
-                      top: 0,
-                      left: 0,
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 300),
-                        child: VoxelStatusPill(
-                          icon: Icons.schema_rounded,
-                          title: 'Saturn V diagram',
-                          message: _message,
+                    if (_facts case final facts? when _factsVisible)
+                      Positioned(
+                        top: 0,
+                        left: 0,
+                        // Clear of the Back button.
+                        right: 108,
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxHeight: MediaQuery.sizeOf(context).height / 2,
+                          ),
+                          child: CheckableFactsPanel(
+                            topic: facts.topic,
+                            facts: facts.facts,
+                            source: facts.source,
+                            onClose: _toggleFacts,
+                            onPlan: _client?.planFactCheck,
+                            onCheck: _client?.checkFacts,
+                          ),
+                        ),
+                      )
+                    else
+                      Positioned(
+                        top: 0,
+                        left: 0,
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 300),
+                          child: VoxelStatusPill(
+                            icon: Icons.schema_rounded,
+                            title: 'Saturn V diagram',
+                            message: _message,
+                          ),
                         ),
                       ),
-                    ),
                     Positioned(
                       left: 0,
                       bottom: 0,
@@ -677,6 +725,12 @@ class _ARDiagramPageState extends State<ARDiagramPage>
                             background: kIbmBlue,
                             foreground: Colors.white,
                             onPressed: _showInstrumentUnit,
+                          ),
+                          const SizedBox(width: 6),
+                          _HudButton(
+                            icon: Icons.school_rounded,
+                            label: _factsVisible ? 'HIDE FACTS' : 'LEARN',
+                            onPressed: _toggleFacts,
                           ),
                           const SizedBox(width: 6),
                           _HudButton(

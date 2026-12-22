@@ -35,6 +35,7 @@ flutter:
   uses-material-design: true
 
   assets:
+    - assets/saturn_v_facts.json
     - assets/models/dot.gltf
     - assets/models/flame_sprite.gltf
     - assets/models/flame_sprite.png

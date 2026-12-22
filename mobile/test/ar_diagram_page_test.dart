@@ -7,15 +7,30 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:genai/src/ar_diagram_page.dart';
 import 'package:vector_math/vector_math_64.dart';
 
-Map<String, dynamic> _readGltf(String assetPath) =>
+Map<String, dynamic> _readJson(String assetPath) =>
     jsonDecode(File(assetPath).readAsStringSync()) as Map<String, dynamic>;
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('every Saturn V fact has exactly one source to check against', () async {
+    final facts = await loadSaturnFacts();
+    expect(facts.source, contains('granite'));
+    final setup = _readJson('../governance/check_setup.json');
+    final numbers = <Object?>[
+      for (final check in (setup['checks'] as List).cast<Map>())
+        if (check['facts_file'] == 'mobile/assets/saturn_v_facts.json')
+          ...check['fact_numbers'] as List,
+    ];
+    expect(numbers, unorderedEquals([1, 2, 3, 4, 5, 6]));
+    expect(facts.facts, hasLength(6));
+  });
+
   group('Saturn V diagram assets', () {
     for (var variant = 0; variant < kSaturnDiagramYawVariants; variant++) {
       test('variant $variant matches the page constants', () {
         final path = saturnDiagramAsset(variant);
-        final gltf = _readGltf(path);
+        final gltf = _readJson(path);
         final dir = File(path).parent.path;
 
         // Size: the page renders the asset with this largest dimension.

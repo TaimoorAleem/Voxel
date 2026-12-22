@@ -91,6 +91,14 @@ class MeshyProxyClient {
     return LessonFacts.fromJson(response, fallbackTopic: topic);
   }
 
+  /// What [checkFacts] is about to do: the facts and sources it will use.
+  Future<FactCheckPlan> planFactCheck() async => FactCheckPlan.fromJson(
+    await _sendJsonRequest(
+      method: 'GET',
+      pathSegments: const <String>['api', 'fact-check'],
+    ),
+  );
+
   /// Asks the server to check saved facts against trusted sources.
   Future<FactCheckResult> checkFacts() async => FactCheckResult.fromJson(
     await _sendJsonRequest(
@@ -356,6 +364,51 @@ class FactScore {
   /// Faithfulness from 0 to 1, or null if this fact could not be scored.
   final double? score;
   final String sourceTitle;
+}
+
+/// What a fact check will do, read from the scoring server before it scores.
+class FactCheckPlan {
+  const FactCheckPlan({
+    required this.isDummy,
+    required this.service,
+    required this.passMark,
+    required this.sources,
+    this.savedRunAt,
+  });
+
+  /// True unless the server clearly says the scores are real.
+  final bool isDummy;
+  final String service;
+  final double passMark;
+
+  /// Source titles by the exact text of the fact they will be used for.
+  final Map<String, String> sources;
+
+  /// When the real scores were made, if the server will reuse a saved run.
+  final DateTime? savedRunAt;
+
+  factory FactCheckPlan.fromJson(Map<String, dynamic> json) {
+    final facts = json['facts'];
+    final passMark = json['pass_mark'];
+    if (facts is! List || passMark is! num) {
+      throw const MeshyProxyException(
+        'The Voxel server returned an unexpected response.',
+      );
+    }
+    return FactCheckPlan(
+      isDummy: json['dummy'] != false,
+      service: json['service'] as String? ?? '',
+      passMark: passMark.toDouble(),
+      savedRunAt: DateTime.tryParse(
+        json['saved_run_at'] as String? ?? '',
+      )?.toLocal(),
+      sources: <String, String>{
+        for (final item in facts.whereType<Map<String, dynamic>>())
+          if (item['fact'] is String)
+            item['fact'] as String: item['source_title'] as String? ?? '',
+      },
+    );
+  }
 }
 
 class FactCheckResult {
