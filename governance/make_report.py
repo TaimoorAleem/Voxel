@@ -2,7 +2,14 @@
 
 The page shows the first completed run and says how many runs exist, so a
 later, better looking run can never quietly replace it.
+
+  python make_report.py            real scores -> report.html
+  python make_report.py --sample   placeholder scores -> sample-report.html
+
+Placeholder scores are made up. They are labelled on the page and are never
+written to results/ or report.html.
 """
+import argparse
 import html
 import json
 import sys
@@ -10,6 +17,10 @@ from datetime import datetime
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+
+# Made-up scores for the layout. Round numbers on purpose, so they look like
+# placeholders. They are not a prediction of what governance will return.
+SAMPLE_SCORES = {"lock": 0.1, "red-panda": 0.9}
 
 PAGE = """<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
@@ -27,20 +38,22 @@ td.score{{font-size:26px;font-weight:600;font-variant-numeric:tabular-nums;white
 td.result{{font-weight:600;white-space:nowrap}}
 .below{{color:#a2191f}} .above{{color:#0e6027}}
 .src{{color:#525252;font-size:15px;margin-top:4px}} a{{color:#0f62fe}}
-</style></head><body><main>
+.sample{{position:sticky;top:0;background:#f1c21b;color:#161616;font-weight:600;text-align:center;padding:12px 20px}}
+.tag{{font-size:13px;font-weight:600;color:#525252}}
+</style></head><body>{banner}<main>
 <h1>Does a trusted source support what the AI said?</h1>
-<p class="meta">Real scores from {service}, run {ran_at}. Pass mark {pass_mark} ({pass_reason}).</p>
+<p class="meta">{intro} Pass mark {pass_mark} ({pass_reason}).</p>
 <table><thead><tr><th>Fact shown in Voxel</th><th>Score</th><th>Result</th></tr></thead>
 <tbody>{rows}</tbody></table>
 <p class="meta">Score: faithfulness, from 0 to 1. It measures how well the listed source supports the fact.
 It does not prove a fact true or false.</p>
-<p class="meta">The lock fact was chosen because we already knew it was disputed. All six saved red panda facts were scored.</p>
+<p class="meta">The lock fact was chosen because we already knew it was disputed. All six saved red panda facts are included.</p>
 <p class="meta">This page was made for the demo. It is not the watsonx.governance product screen. {runs}</p>
 </main></body></html>
 """
 
 
-def row(fact, pass_mark):
+def row(fact, pass_mark, sample):
     esc = html.escape
     if fact["score"] is None:
         score, css, label = "n/a", "", "Not scored (error)"
@@ -48,9 +61,20 @@ def row(fact, pass_mark):
         score, css, label = f"{fact['score']:.2f}", "above", "✓ Supported by source"
     else:
         score, css, label = f"{fact['score']:.2f}", "below", "⚑ Needs review"
-    return (f'<tr><td>{esc(fact["fact"])}<div class="src">Checked against '
+    if sample:
+        score += '<div class="tag">SAMPLE</div>'
+    return (f'<tr><td>{esc(fact["fact"])}<div class="src">{"To be checked" if sample else "Checked"} against '
             f'<a href="{esc(fact["source_url"])}">{esc(fact["source_title"])}</a></div></td>'
             f'<td class="score">{score}</td><td class="result {css}">{label}</td></tr>')
+
+
+def page(run, intro, note, sample=False):
+    banner = ("" if not sample else '<div class="sample">MOCKUP WITH SAMPLE NUMBERS. '
+              "watsonx.governance has not scored these facts yet.</div>")
+    return PAGE.format(
+        banner=banner, intro=html.escape(intro), pass_mark=run["pass_mark"],
+        pass_reason="IBM's default", runs=note,
+        rows="".join(row(f, run["pass_mark"], sample) for f in run["facts"]))
 
 
 def render(runs):
@@ -62,18 +86,36 @@ def render(runs):
     count = len(runs)
     note = "This is the only run." if count == 1 else (
         f"{count} runs are saved; this is the first complete one.")
-    return PAGE.format(
-        service=html.escape(run["service"]),
-        ran_at=f"{when:%B} {when.day}, {when.year} at {when:%H:%M}",
-        pass_mark=run["pass_mark"], pass_reason="IBM's default",
-        rows="".join(row(f, run["pass_mark"]) for f in run["facts"]), runs=note)
+    return page(run, f"Real scores from {run['service']}, run {when:%B} {when.day}, "
+                     f"{when.year} at {when:%H:%M}.", note)
+
+
+def render_sample():
+    setup = json.loads((HERE / "check_setup.json").read_text(encoding="utf-8"))
+    saved = json.loads((HERE.parent / "server" / "models" / "index.json")
+                       .read_text(encoding="utf-8"))
+    models = {model["id"]: model for model in saved}
+    facts = [{"fact": models[check["model_id"]]["facts"][number - 1],
+              "score": SAMPLE_SCORES[check["id"]],
+              "source_title": check["source"]["title"],
+              "source_url": check["source"]["url"]}
+             for check in setup["checks"] for number in check["fact_numbers"]]
+    return page({"pass_mark": setup["pass_mark"], "facts": facts},
+                "Made-up numbers that show how this page will work.",
+                "No real run is shown here.", sample=True)
 
 
 def main():
-    runs = [json.loads(p.read_text(encoding="utf-8"))
-            for p in sorted((HERE / "results").glob("run-*.json"))]
-    (HERE / "report.html").write_text(render(runs), encoding="utf-8")
-    print("Wrote report.html")
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--sample", action="store_true")
+    if parser.parse_args().sample:
+        name, text = "sample-report.html", render_sample()
+    else:
+        runs = [json.loads(p.read_text(encoding="utf-8"))
+                for p in sorted((HERE / "results").glob("run-*.json"))]
+        name, text = "report.html", render(runs)
+    (HERE / name).write_text(text, encoding="utf-8")
+    print("Wrote", name)
 
 
 if __name__ == "__main__":

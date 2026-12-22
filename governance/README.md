@@ -6,7 +6,8 @@ reads `server/models/index.json` and `server/.env.local`.
 
 - `check_setup.json`: facts, sources, method and pass mark, committed before the first run
 - `run_check.py`: scores once and saves a new file in `results/` (`--dry-run` calls nothing)
-- `make_report.py`: builds `report.html`, which opens offline
+- `make_report.py`: builds `report.html` from real runs, which opens offline
+- `make_report.py --sample`: builds `sample-report.html`, a labelled mockup with made-up scores
 
 The lock fact is a known disputed claim, chosen on purpose. A low score means
 the source does not support the fact. It does not prove the fact false.
