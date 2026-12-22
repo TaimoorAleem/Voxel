@@ -102,5 +102,18 @@
     ],
     "source": "Google Gemini (gemini-3.5-flash-lite)",
     "written_at": "2026-12-22T17:17:38-05:00"
+  },
+  {
+    "topic": "Pluto",
+    "facts": [
+      "Pluto was reclassified from a planet to a dwarf planet by the International Astronomical Union in 2006.",
+      "It is located in the Kuiper Belt, a distant region of our solar system filled with icy bodies and leftover debris.",
+      "Pluto has a giant heart-shaped glacier on its surface named Tombaugh Regio, which is largely made of nitrogen ice.",
+      "A year on Pluto is extremely long, taking about 248 Earth years to complete one full orbit around the Sun.",
+      "Pluto is smaller than Earth's Moon and has an atmosphere that temporarily expands when it gets closer to the Sun.",
+      "Pluto has five known moons, the largest of which is Charon, which is so massive that Pluto and Charon actually orbit a common point in space outside of Pluto."
+    ],
+    "source": "Google Gemini (gemini-3.5-flash-lite)",
+    "written_at": "2026-12-22T17:47:40-05:00"
   }
 ]

@@ -4,7 +4,7 @@ Scores facts Voxel already saved against a written curriculum, using the real IB
 watsonx.governance faithfulness metric. It only reads `server/models/index.json`,
 `server/saved_facts.json`, `mobile/assets/saturn_v_facts.json` and `server/.env.local`.
 
-`server/saved_facts.json` holds Gemini's first answer for each planet, unedited. The
+`server/saved_facts.json` holds Gemini's first answer for each planet and Pluto, unedited. The
 Voxel server gives these when someone asks for a planet, so the app can check them:
 a check finds facts by their exact words.
 

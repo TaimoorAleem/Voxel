@@ -20,10 +20,10 @@ class _Live implements FactsProvider {
 void main() {
   final saved = SavedFactsProvider.read(File('saved_facts.json'));
 
-  test('every planet has six saved facts and says who wrote them', () {
+  test('every planet and Pluto has six saved facts and says who wrote them', () {
     expect(saved.map((facts) => facts.topic), [
       'Mercury', 'Venus', 'Earth', 'Mars', //
-      'Jupiter', 'Saturn', 'Uranus', 'Neptune',
+      'Jupiter', 'Saturn', 'Uranus', 'Neptune', 'Pluto',
     ]);
     for (final facts in saved) {
       expect(facts.facts, hasLength(6), reason: facts.topic);
@@ -40,6 +40,9 @@ void main() {
       ('Planet Earth', 'Earth'),
       ('Saturn with its rings', 'Saturn'),
       (' a realistic 3D model of Mars. ', 'Mars'),
+      ('Realistic dwarf planet Pluto', 'Pluto'),
+      ('Planet Uranus, smooth pale blue ball, no rings', 'Uranus'),
+      ('Planet Saturn with one flat ring', 'Saturn'),
     ]) {
       expect((await provider.factsFor(prompt)).topic, planet, reason: prompt);
     }
@@ -50,7 +53,7 @@ void main() {
     final live = _Live();
     final provider = SavedFactsProvider(saved, live);
     const prompts = [
-      'Saturn V rocket', 'Saturn V', 'Mars rover', 'Pluto', //
+      'Saturn V rocket', 'Saturn V', 'Mars rover', 'Pluto the dog', //
       'the solar system', 'Earth and Mars', 'a red panda',
     ];
     for (final prompt in prompts) {

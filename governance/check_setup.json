@@ -142,6 +142,19 @@
           "curriculum_says": "In 2024, researchers processed the photos again and found that the two planets look much more alike."
         }
       }
+    },
+    {
+      "id": "pluto",
+      "facts_file": "server/saved_facts.json",
+      "facts_topic": "Pluto",
+      "unit": "pluto",
+      "why": "First answer Gemini gave for this dwarf planet.",
+      "reviews": {
+        "3": {
+          "why": "Tombaugh Regio is the whole heart. The big glacier is only in its western half, which is called Sputnik Planitia.",
+          "curriculum_says": "Glaciers of nitrogen ice partly fill the western half of the heart, a basin called Sputnik Planitia."
+        }
+      }
     }
   ]
 }

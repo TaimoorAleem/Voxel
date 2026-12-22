@@ -36,7 +36,8 @@ class SavedFactsProvider implements FactsProvider {
   static const Set<String> _plainWords = <String>{
     'a', 'an', 'the', 'our', 'of', 'in', 'from', 'with', 'its', 'and', //
     'planet', 'solar', 'system', 'model', '3d', 'realistic', 'detailed',
-    'ring', 'rings', 'red', 'blue', 'gas', 'ice', 'giant',
+    'ring', 'rings', 'red', 'blue', 'pale', 'gas', 'ice', 'giant', 'dwarf',
+    'smooth', 'ball', 'one', 'flat', 'no',
   };
 
   @override
