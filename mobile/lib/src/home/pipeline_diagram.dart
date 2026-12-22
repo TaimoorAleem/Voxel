@@ -8,7 +8,7 @@ const _arrowWidth = 22.0;
 const _forkWidth = 26.0;
 
 /// "How it works" strip: phone to Voxel server, which forks into the facts
-/// path (Langflow, watsonx.ai Granite) and the model path (fal.ai).
+/// path (Gemini, or IBM Granite as the backup) and the model path (fal.ai).
 class PipelineDiagram extends StatelessWidget {
   const PipelineDiagram({super.key});
 
@@ -60,26 +60,10 @@ class PipelineDiagram extends StatelessWidget {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         _branch(
-                          left: const Row(
-                            children: [
-                              Expanded(
-                                child: PipelineNode(
-                                  icon: Icons.account_tree_rounded,
-                                  title: 'Langflow',
-                                  subtitle: 'Voxel Facts flow',
-                                  ibm: true,
-                                ),
-                              ),
-                              _Arrow(),
-                              Expanded(
-                                child: PipelineNode(
-                                  icon: Icons.auto_awesome,
-                                  title: 'IBM watsonx.ai',
-                                  subtitle: 'Granite model',
-                                  ibm: true,
-                                ),
-                              ),
-                            ],
+                          left: const PipelineNode(
+                            icon: Icons.auto_awesome,
+                            title: 'AI model',
+                            subtitle: 'Google Gemini or IBM Granite',
                           ),
                           output: const _Output(
                             icon: Icons.school_rounded,

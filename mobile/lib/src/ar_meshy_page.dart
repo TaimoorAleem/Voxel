@@ -624,8 +624,8 @@ class _ARMeshyPageState extends State<ARMeshyPage> with WidgetsBindingObserver {
             facts: job.facts,
             factsSource: job.factsSource,
             factsError: switch (job.factsStatus) {
-              'error' => job.factsError ?? 'watsonx.ai could not answer.',
-              'disabled' => 'watsonx.ai is not configured on the Voxel server.',
+              'error' => job.factsError ?? 'The AI could not write facts.',
+              'disabled' => 'Facts are not set up on the Voxel server.',
               _ => null,
             },
           );

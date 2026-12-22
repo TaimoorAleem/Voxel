@@ -216,9 +216,11 @@ class _CheckSteps extends StatelessWidget {
   static const double _gap = 10;
   static const double _minWidth = 140;
 
-  String get _author => (writtenBy ?? '').toLowerCase().contains('granite')
-      ? 'IBM Granite'
-      : 'AI';
+  String get _author {
+    final source = (writtenBy ?? '').toLowerCase();
+    if (source.contains('gemini')) return 'Google Gemini';
+    return source.contains('granite') ? 'IBM Granite' : 'AI';
+  }
 
   String _curriculumText(FactCheckPlan plan) {
     final titles = <String>{for (final fact in facts) ?plan.sources[fact]};

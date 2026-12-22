@@ -33,10 +33,22 @@ Future<void> main() async {
     stdout.writeln('3D generation: Meshy API.');
   }
 
-  // Lesson facts: Langflow flow first (it calls watsonx.ai), then watsonx.ai
-  // directly as a fallback so facts still appear if Langflow is closed.
+  // Lesson facts: Gemini first when it has a key. Then the Langflow flow (it
+  // calls watsonx.ai), then watsonx.ai directly, so facts still appear if one
+  // of them is down.
   final modelId = read('WATSONX_MODEL_ID') ?? 'ibm/granite-4-h-small';
   final providers = <FactsProvider>[];
+
+  final geminiKey = read('GEMINI_API_KEY');
+  if (geminiKey != null) {
+    final geminiModel = read('GEMINI_MODEL') ?? 'gemini-helium';
+    providers.add(
+      GeminiFactsProvider(apiKey: geminiKey, modelId: geminiModel),
+    );
+    stdout.writeln('Gemini facts enabled (model $geminiModel).');
+  } else {
+    stdout.writeln('Gemini facts disabled: set GEMINI_API_KEY to enable.');
+  }
 
   final langflowFlow = read('LANGFLOW_FLOW_ID');
   final langflowUrl = Uri.parse(
@@ -49,6 +61,7 @@ Future<void> main() async {
         flowId: langflowFlow,
         apiKey: read('LANGFLOW_API_KEY'),
         sourceLabel: 'Langflow + IBM watsonx.ai ($modelId)',
+        timeout: Duration(seconds: geminiKey == null ? 40 : 18),
       ),
     );
     stdout.writeln('Langflow facts enabled: $langflowUrl flow $langflowFlow.');

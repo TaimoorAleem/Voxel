@@ -2,14 +2,14 @@
 
 Learn anything in augmented reality. Voxel is a Flutter AR app with three modes:
 
-* **AI Model Generator**: describe any object, Meshy turns it into a 3D model, and you place it on a real table. A Langflow flow running IBM watsonx.ai (Granite) writes six lesson facts about it, shown next to the model.
+* **AI Model Generator**: describe any object, Meshy turns it into a 3D model, and you place it on a real table. Google Gemini writes six lesson facts about it, shown next to the model. Without a Gemini key, or if Gemini is down, a Langflow flow running IBM watsonx.ai (Granite) writes them.
 * **Saturn V Launch**: place the Saturn V, explore its parts, and launch it with a countdown, engine sound and exhaust.
 * **Saturn V Diagram**: a labelled AR diagram of every stage, including the Instrument Unit that IBM built.
 
 The repo has two parts:
 
 * `mobile/`: the Flutter app (Android with ARCore, or iOS with ARKit)
-* `server/`: a small Dart server that keeps API keys off the phone, runs the Meshy preview and refine workflow, gets lesson facts from the Langflow flow (falling back to watsonx.ai directly), and saves finished models so they can be shown again instantly
+* `server/`: a small Dart server that keeps API keys off the phone, runs the Meshy preview and refine workflow, gets lesson facts from Gemini (falling back to the Langflow flow, then to watsonx.ai directly), and saves finished models so they can be shown again instantly
 * `docs/LANGFLOW_SETUP.md`: how to build the Langflow flow and connect it
 
 ## Run the server (Windows)
@@ -22,13 +22,13 @@ powershell -ExecutionPolicy Bypass -File .\run_demo.ps1
 
 On macOS or Linux, export the same variables from `.env.local.example` and run `dart run bin/server.dart`.
 
-Check it at `http://localhost:8080/healthz`. `"facts": "langflow>watsonx"` means Langflow is tried first and watsonx.ai direct is the fallback. Keep Langflow Desktop open while the server runs.
+Check it at `http://localhost:8080/healthz`. `"facts": "gemini>langflow>watsonx"` is the order they are tried in. Gemini is only listed when `GEMINI_API_KEY` is set. Keep Langflow Desktop open while the server runs.
 
 Endpoints:
 
 * `POST /api/meshy/generate` and `GET /api/meshy/generate/:jobId` (job includes `facts`)
-* `POST /api/facts` with `{"topic": "..."}` returns six watsonx.ai facts
-* `POST /api/fact-check` scores saved facts against trusted sources, for the app's CHECK FACTS button. `run_demo.ps1` uses made-up scores labelled as dummy; add `-Scores governance` for real watsonx.governance scores. See `governance/README.md`
+* `POST /api/facts` with `{"topic": "..."}` returns six facts and which model wrote them
+* `POST /api/fact-check` scores saved facts against a written curriculum, for the app's CHECK FACTS button. `run_demo.ps1` uses made-up scores labelled as dummy; add `-Scores governance` for real watsonx.governance scores. See `governance/README.md`
 * `GET /api/models` lists saved models, served from `GET /models/<id>.glb`
 
 ## Run the app on an Android phone (wireless)

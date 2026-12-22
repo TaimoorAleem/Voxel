@@ -142,6 +142,7 @@ class WatsonxBadge extends StatelessWidget {
   const WatsonxBadge({super.key, this.source, this.quiet = false});
 
   /// Full source label from the server, for example
+  /// "Google Gemini (gemini-helium)" or
   /// "Langflow + IBM watsonx.ai (ibm/granite-4-h-small)".
   final String? source;
 
@@ -152,13 +153,12 @@ class WatsonxBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final color = quiet ? kVoxelLight : Colors.white;
     final model = _modelName(source);
-    final viaLangflow = source?.startsWith('Langflow') ?? false;
-    final service = viaLangflow
-        ? 'Langflow + IBM watsonx.ai'
-        : 'IBM watsonx.ai';
+    final service = source?.split(' (').first ?? 'AI';
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: quiet ? null : kIbmBlue,
+        color: quiet
+            ? null
+            : (service.contains('IBM') ? kIbmBlue : Colors.white24),
         borderRadius: BorderRadius.circular(3),
       ),
       child: Padding(

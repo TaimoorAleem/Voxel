@@ -46,8 +46,7 @@ void main() {
       expect(find.text('VOXEL'), findsOneWidget);
       expect(find.text(kVoxelDescription), findsOneWidget);
       expect(_howItWorks, findsOneWidget);
-      expect(find.text('IBM watsonx.ai'), findsOneWidget);
-      expect(find.text('Langflow'), findsOneWidget);
+      expect(find.text('Google Gemini or IBM Granite'), findsOneWidget);
       expect(find.text('fal.ai'), findsOneWidget);
 
       // The mode buttons are on screen without scrolling.

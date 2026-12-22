@@ -200,7 +200,7 @@ class MeshyProxyApp {
     final provider = _factsProvider;
     if (provider == null) {
       return _jsonResponse(HttpStatus.serviceUnavailable, <String, Object?>{
-        'error': 'watsonx.ai is not configured on the proxy.',
+        'error': 'Facts are not set up on the Voxel server.',
       });
     }
 

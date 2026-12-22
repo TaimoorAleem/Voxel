@@ -1,6 +1,6 @@
 # Langflow setup for Voxel lesson facts
 
-Voxel's lesson facts go: phone → Voxel server → **Langflow flow** → **IBM watsonx.ai (Granite)**.
+Without a Gemini key, or when Gemini is down, Voxel's lesson facts go: phone → Voxel server → **Langflow flow** → **IBM watsonx.ai (Granite)**.
 If Langflow is closed or fails, the server calls watsonx.ai directly, so facts still appear.
 
 Claude Code can do most of this through Langflow's local API (see "Langflow setup by Claude Code" in `DEMO_HANDOFF.md`). The steps below are the spec for the flow and also work by hand in about 15 minutes. Either way, the watsonx API key and Project ID are entered by Taimoor, never through chat.

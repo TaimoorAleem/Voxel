@@ -276,7 +276,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text(part.name.toUpperCase()), findsOneWidget);
-    expect(find.text('ASK WATSONX FOR MORE'), findsOneWidget);
+    expect(find.text('ASK AI FOR MORE'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

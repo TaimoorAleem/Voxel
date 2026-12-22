@@ -1314,7 +1314,7 @@ class _PartDetailSheetState extends State<PartDetailSheet> {
   String? _error;
   LessonFacts? _facts;
 
-  Future<void> _askWatsonx() async {
+  Future<void> _askForMore() async {
     final client = widget.client;
     if (client == null) return;
     setState(() {
@@ -1480,7 +1480,7 @@ class _PartDetailSheetState extends State<PartDetailSheet> {
                           ),
                         ),
                       ),
-                      onPressed: _loading ? null : _askWatsonx,
+                      onPressed: _loading ? null : _askForMore,
                       icon: _loading
                           ? const SizedBox(
                               width: 14,
@@ -1492,7 +1492,7 @@ class _PartDetailSheetState extends State<PartDetailSheet> {
                             )
                           : const Icon(Icons.auto_awesome),
                       label: Text(
-                        _loading ? 'ASKING GRANITE...' : 'ASK WATSONX FOR MORE',
+                        _loading ? 'ASKING AI...' : 'ASK AI FOR MORE',
                       ),
                     ),
                   ),

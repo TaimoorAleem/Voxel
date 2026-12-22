@@ -40,7 +40,7 @@ class FactsException implements Exception {
   String toString() => 'FactsException: $message';
 }
 
-/// System prompt for watsonx.ai. Adapted from the team's original Voxel
+/// System prompt for Gemini and watsonx.ai. Adapted from the team's original Voxel
 /// "six facts" prompt design.
 const String kFactsSystemPrompt = '''
 You are an educational research assistant for a classroom AR app.
@@ -126,8 +126,8 @@ class LangflowFactsProvider implements FactsProvider {
     required String flowId,
     String? apiKey,
     String sourceLabel = 'Langflow + IBM watsonx.ai',
-    // Langflow timeout plus the watsonx fallback must stay under the app's
-    // 90 second request timeout.
+    // All the timeouts together must stay under the app's 90 second request
+    // timeout, so the server shortens this one when Gemini goes first.
     Duration timeout = const Duration(seconds: 40),
     HttpClient? httpClient,
   }) : _baseUri = baseUri,
@@ -211,6 +211,79 @@ class LangflowFactsProvider implements FactsProvider {
         _collectTexts(value, out);
       }
     }
+  }
+}
+
+/// Calls Google's Gemini API. It gets the same prompt as Granite.
+class GeminiFactsProvider implements FactsProvider {
+  GeminiFactsProvider({
+    required String apiKey,
+    String modelId = 'gemini-helium',
+    Uri? baseUri,
+    Duration timeout = const Duration(seconds: 25),
+    HttpClient? httpClient,
+  }) : _apiKey = apiKey,
+       _modelId = modelId,
+       _baseUri =
+           baseUri ?? Uri.parse('https://generativelanguage.googleapis.com'),
+       _timeout = timeout,
+       _httpClient = httpClient ?? HttpClient();
+
+  final String _apiKey;
+  final String _modelId;
+  final Uri _baseUri;
+  final Duration _timeout;
+  final HttpClient _httpClient;
+
+  @override
+  String get name => 'gemini';
+
+  @override
+  Future<LessonFacts> factsFor(String topic) async {
+    final body = await _postJson(
+      _httpClient,
+      _baseUri.replace(path: '/v1beta/models/$_modelId:generateContent'),
+      <String, Object?>{
+        'systemInstruction': <String, Object?>{
+          'parts': <Map<String, String>>[
+            <String, String>{'text': kFactsSystemPrompt},
+          ],
+        },
+        'contents': <Map<String, Object?>>[
+          <String, Object?>{
+            'role': 'user',
+            'parts': <Map<String, String>>[
+              <String, String>{'text': 'Topic: $topic'},
+            ],
+          },
+        ],
+        'generationConfig': <String, Object?>{
+          'responseMimeType': 'application/json',
+        },
+      },
+      headers: <String, String>{'x-goog-api-key': _apiKey},
+      timeout: _timeout,
+      serviceName: 'Gemini',
+    );
+
+    final text = switch (body) {
+      {'candidates': [{'content': {'parts': final List<Object?> parts}}, ...]} =>
+        parts
+            .whereType<Map<String, dynamic>>()
+            .where((part) => part['thought'] != true)
+            .map((part) => part['text'])
+            .whereType<String>()
+            .join(),
+      _ => '',
+    };
+    if (text.trim().isEmpty) {
+      throw const FactsException('Gemini returned an empty message.');
+    }
+    return parseLessonFacts(
+      text,
+      fallbackTopic: topic,
+      source: 'Google Gemini ($_modelId)',
+    );
   }
 }
 
@@ -325,9 +398,8 @@ class WatsonxFactsProvider implements FactsProvider {
   }
 }
 
-/// Tries each provider in order and returns the first success. Used to put
-/// Langflow first and direct watsonx.ai second, so facts still appear if
-/// Langflow is closed or slow.
+/// Tries each provider in order and returns the first success, so facts still
+/// appear if Gemini has no internet or Langflow is closed.
 class FallbackFactsProvider implements FactsProvider {
   FallbackFactsProvider(this._providers, {void Function(String)? log})
     : _log = log ?? stdout.writeln;

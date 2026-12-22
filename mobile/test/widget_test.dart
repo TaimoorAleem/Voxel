@@ -236,13 +236,20 @@ void main() {
     );
   });
 
+  testWidgets('badge credits Gemini when Gemini wrote the facts', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      _host(const WatsonxBadge(source: 'Google Gemini (gemini-helium)')),
+    );
+    expect(find.text('Google Gemini · gemini-helium'), findsOneWidget);
+    expect(find.textContaining('IBM'), findsNothing);
+  });
+
   test('Saturn V parts include the IBM built Instrument Unit', () {
     final iu = kRocketParts.where((p) => p.id == 'instrument_unit');
     expect(iu, hasLength(1));
     expect(iu.single.details, contains('IBM'));
-    expect(
-      kRocketParts.map((p) => p.id),
-      isNot(contains('landing_legs')),
-    );
+    expect(kRocketParts.map((p) => p.id), isNot(contains('landing_legs')));
   });
 }

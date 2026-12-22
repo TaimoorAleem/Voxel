@@ -128,6 +128,76 @@ void main() {
     });
   });
 
+  group('Gemini', () {
+    Future<(GeminiFactsProvider, List<HttpRequest>, List<Object?>)> serve(
+      Object reply, {
+      int status = 200,
+    }) async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+      final requests = <HttpRequest>[];
+      final bodies = <Object?>[];
+      server.listen((request) async {
+        requests.add(request);
+        bodies.add(jsonDecode(await utf8.decodeStream(request)));
+        request.response
+          ..statusCode = status
+          ..headers.contentType = ContentType.json
+          ..write(jsonEncode(reply));
+        await request.response.close();
+      });
+      final provider = GeminiFactsProvider(
+        apiKey: 'test-key',
+        baseUri: Uri.parse('http://127.0.0.1:${server.port}'),
+      );
+      return (provider, requests, bodies);
+    }
+
+    test('sends the shared prompt and reads the answer', () async {
+      final (provider, requests, bodies) = await serve(<String, Object?>{
+        'candidates': <Object?>[
+          <String, Object?>{
+            'content': <String, Object?>{
+              'parts': <Object?>[
+                <String, Object?>{'text': 'Thinking {', 'thought': true},
+                <String, Object?>{'text': '{"topic":"fox",'},
+                <String, Object?>{'text': '"fact1":"One","fact2":"Two"}'},
+              ],
+            },
+          },
+        ],
+      });
+      final facts = await provider.factsFor('fox');
+
+      expect(
+        requests.single.uri.path,
+        '/v1beta/models/gemini-helium:generateContent',
+      );
+      expect(requests.single.uri.hasQuery, isFalse);
+      expect(requests.single.headers.value('x-goog-api-key'), 'test-key');
+      final sent = jsonEncode(bodies.single);
+      expect(sent, contains('Write exactly six facts'));
+      expect(sent, contains('Topic: fox'));
+      expect(facts.facts, <String>['One', 'Two']);
+      expect(facts.source, 'Google Gemini (gemini-helium)');
+    });
+
+    test('falls back when Gemini refuses or answers nothing', () async {
+      for (final (reply, status) in <(Object, int)>[
+        (<String, Object?>{'error': <String, Object?>{'code': 429}}, 429),
+        (<String, Object?>{'candidates': <Object?>[]}, 200),
+      ]) {
+        final (gemini, _, _) = await serve(reply, status: status);
+        final provider = FallbackFactsProvider(<FactsProvider>[
+          gemini,
+          _FakeFactsProvider(),
+        ], log: (_) {});
+        expect(provider.name, startsWith('gemini>'));
+        expect((await provider.factsFor('fox')).source, 'fake watsonx');
+      }
+    });
+  });
+
   group('Langflow and fallback', () {
     test('reads facts from a Langflow run response', () async {
       final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
