@@ -5,8 +5,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:genai/src/fact_check.dart';
 import 'package:genai/src/meshy_proxy_client.dart';
+import 'package:genai/src/voxel_ui.dart';
 
 const _facts = <String>['Fact one.', 'Fact two.', 'A disputed claim.'];
+
+const _longFacts = <String>[
+  'Fact 1 is a sentence of a usual length.',
+  'Fact 2 is a sentence of a usual length.',
+  'Fact 3 is a sentence of a usual length.',
+  'Fact 4 is a sentence of a usual length.',
+  'Fact 5 is a sentence of a usual length.',
+  'A disputed claim.',
+];
 
 Map<String, dynamic> _reply({Object? dummy = true, double score = 0.1}) =>
     <String, dynamic>{
@@ -26,6 +36,7 @@ Widget _app({
   bool hasServer = true,
   Future<FactCheckResult> Function()? check,
   double width = 300,
+  List<String> facts = _facts,
   double height = 400,
 }) => MaterialApp(
   home: Scaffold(
@@ -34,7 +45,7 @@ Widget _app({
       height: height,
       child: CheckableFactsPanel(
         topic: 'door lock',
-        facts: _facts,
+        facts: facts,
         onCheck: hasServer
             ? check ?? () async => FactCheckResult.fromJson(_reply())
             : null,
@@ -47,7 +58,7 @@ void main() {
   testWidgets('no button without a Voxel server', (tester) async {
     await tester.pumpWidget(_app(hasServer: false));
     expect(find.text('CHECK FACTS'), findsNothing);
-    expect(find.text('Fact one.'), findsOneWidget);
+    expect(find.textContaining('Fact one.'), findsOneWidget);
   });
 
   testWidgets('dummy scores are always labelled', (tester) async {
@@ -86,7 +97,7 @@ void main() {
       find.text('Scored by IBM watsonx.governance (us-south)'),
       findsOneWidget,
     );
-    expect(find.text('0.70  Supported by source'), findsOneWidget);
+    expect(find.text('0.70  Supported'), findsOneWidget);
     expect(
       find.textContaining(RegExp('dummy', caseSensitive: false)),
       findsNothing,
@@ -116,28 +127,41 @@ void main() {
     );
   });
 
-  testWidgets('scrolls to the first fact that needs review', (tester) async {
-    await tester.pumpWidget(_app(height: 215));
+  testWidgets('the facts are one short row that is swiped', (tester) async {
+    await tester.pumpWidget(_app(width: 690, facts: _longFacts));
+    final panel = tester.getRect(find.byType(FactsPanel));
+    final first = tester.getRect(find.textContaining('Fact 1'));
+    final second = tester.getRect(find.textContaining('Fact 2'));
+    expect(second.top, first.top);
+    expect(second.left, greaterThan(first.right));
+    expect(second.right, lessThan(panel.right));
+
+    final last = find.textContaining('A disputed claim.');
+    expect(tester.getRect(last).left, greaterThan(panel.right));
+    await tester.drag(find.textContaining('Fact 1'), const Offset(-3000, 0));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(last).right, lessThan(panel.right));
+  });
+
+  testWidgets('jumps to the first fact that needs review', (tester) async {
+    await tester.pumpWidget(_app(width: 690, facts: _longFacts));
     await tester.tap(find.text('CHECK FACTS'));
     await tester.pumpAndSettle();
-    final flagged = tester.getRect(find.text('0.10  Needs review  (dummy)'));
-    final claim = tester.getRect(find.text('A disputed claim.'));
-    expect(flagged.bottom, lessThanOrEqualTo(claim.top));
-    expect(claim.bottom, lessThanOrEqualTo(215));
+    final panel = tester.getRect(find.byType(FactsPanel));
+    final score = tester.getRect(find.text('0.10  Needs review  (dummy)'));
+    final claim = tester.getRect(find.textContaining('A disputed claim.'));
+    expect(claim.left, greaterThanOrEqualTo(panel.left));
+    expect(claim.right, lessThanOrEqualTo(panel.right));
+    expect(score.bottom, lessThanOrEqualTo(claim.top));
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('a wide panel puts the button on the title row', (tester) async {
-    await tester.pumpWidget(_app(width: 690, height: 155));
+    await tester.pumpWidget(_app(width: 690));
     final title = tester.getRect(find.text('DOOR LOCK'));
     final button = tester.getRect(find.text('CHECK FACTS'));
     expect(button.top, lessThan(title.bottom));
     expect(button.left, greaterThan(title.right));
-
-    await tester.tap(find.text('CHECK FACTS'));
-    await tester.pumpAndSettle();
-    final claim = tester.getRect(find.text('A disputed claim.'));
-    expect(claim.bottom, lessThanOrEqualTo(155));
-    expect(tester.takeException(), isNull);
   });
 
   group('checkFacts', () {

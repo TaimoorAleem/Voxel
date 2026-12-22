@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 // ---------------------------------------------------------------------------
@@ -207,6 +209,8 @@ class FactsPanel extends StatelessWidget {
     this.action,
     this.factHeader,
     this.factFooter,
+    this.sideways = false,
+    this.focusedFact,
   });
 
   final String topic;
@@ -229,12 +233,20 @@ class FactsPanel extends StatelessWidget {
   /// Optional line under the fact at this index.
   final Widget Function(int index)? factFooter;
 
+  /// Shows the facts as one short row that is swiped left and right.
+  final bool sideways;
+
+  /// Scrolls to the fact at this index when it is set.
+  final int? focusedFact;
+
   @override
   Widget build(BuildContext context) {
     return DecoratedBox(
       decoration: voxelPanelDecoration(radius: 12),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 6, 4, 10),
+        padding: sideways
+            ? const EdgeInsets.fromLTRB(12, 4, 4, 4)
+            : const EdgeInsets.fromLTRB(14, 6, 4, 10),
         child: LayoutBuilder(
           builder: (context, constraints) =>
               _buildContent(wide: constraints.maxWidth >= 480),
@@ -242,6 +254,13 @@ class FactsPanel extends StatelessWidget {
       ),
     );
   }
+
+  Widget _buildCard(int i) => _FactCard(
+    index: i + 1,
+    text: facts[i],
+    header: factHeader?.call(i),
+    footer: factFooter?.call(i),
+  );
 
   /// A [wide] panel keeps the badge and the action on the title row, which
   /// leaves more height for the facts.
@@ -253,41 +272,51 @@ class FactsPanel extends StatelessWidget {
       children: [
         Row(
           children: [
-            const Icon(Icons.school_rounded, color: kVoxelPrimary, size: 18),
-            const SizedBox(width: 8),
+            // A sideways panel gives this room to the title.
+            if (!sideways) ...const [
+              Icon(Icons.school_rounded, color: kVoxelPrimary, size: 18),
+              SizedBox(width: 8),
+            ],
             Expanded(
               child: Text(
                 topic.toUpperCase(),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
+                style: TextStyle(
                   color: Colors.white,
-                  fontSize: 13,
+                  fontSize: sideways ? 12 : 13,
+                  height: sideways ? 1.15 : null,
                   fontWeight: FontWeight.w700,
-                  letterSpacing: 0.6,
+                  letterSpacing: sideways ? 0.2 : 0.6,
                 ),
               ),
             ),
             if (wide) ...[
-              const SizedBox(width: 12),
+              const SizedBox(width: 8),
               ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 290),
                 child: badge,
               ),
               if (action != null) ...[
-                const SizedBox(width: 12),
+                const SizedBox(width: 8),
                 ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 230),
                   child: action,
                 ),
               ],
-              const SizedBox(width: 8),
+              const SizedBox(width: 4),
             ],
             if (onClose != null)
               IconButton(
+                style: IconButton.styleFrom(
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
                 visualDensity: VisualDensity.compact,
                 padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                constraints: BoxConstraints(
+                  minWidth: 36,
+                  minHeight: sideways ? 30 : 36,
+                ),
                 icon: const Icon(
                   Icons.close_rounded,
                   color: Colors.white70,
@@ -298,7 +327,7 @@ class FactsPanel extends StatelessWidget {
           ],
         ),
         if (wide)
-          const SizedBox(height: 4)
+          SizedBox(height: sideways ? 2 : 4)
         else ...[
           Padding(
             padding: const EdgeInsets.only(right: 10, bottom: 8),
@@ -321,6 +350,18 @@ class FactsPanel extends StatelessWidget {
                   const _FactsLoading()
                 else if (error != null && facts.isEmpty)
                   _FactsError(message: error!, onRetry: onRetry)
+                else if (sideways)
+                  // A new topic starts at its first fact.
+                  _FactRow(
+                    key: ValueKey(topic),
+                    children: [
+                      for (var i = 0; i < facts.length; i++)
+                        if (i == focusedFact)
+                          _Reveal(child: _buildCard(i))
+                        else
+                          _buildCard(i),
+                    ],
+                  )
                 else
                   for (var i = 0; i < facts.length; i++) ...[
                     if (i > 0) const SizedBox(height: 14),
@@ -337,6 +378,159 @@ class FactsPanel extends StatelessWidget {
         ),
       ],
     );
+  }
+}
+
+/// Fact cards side by side, with a scroll bar that shows there are more.
+class _FactRow extends StatefulWidget {
+  const _FactRow({super.key, required this.children});
+
+  final List<Widget> children;
+
+  @override
+  State<_FactRow> createState() => _FactRowState();
+}
+
+class _FactRowState extends State<_FactRow> {
+  final ScrollController _controller = ScrollController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return RawScrollbar(
+      controller: _controller,
+      thumbVisibility: true,
+      thickness: 3,
+      radius: const Radius.circular(2),
+      thumbColor: kVoxelPrimary,
+      child: SingleChildScrollView(
+        controller: _controller,
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.only(bottom: 7),
+        child: IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 8,
+            children: widget.children,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Scrolls its child into view once, when it first appears.
+class _Reveal extends StatefulWidget {
+  const _Reveal({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_Reveal> createState() => _RevealState();
+}
+
+class _RevealState extends State<_Reveal> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      unawaited(
+        Scrollable.ensureVisible(
+          context,
+          duration: const Duration(milliseconds: 400),
+          curve: Curves.easeOut,
+        ),
+      );
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
+/// One fact in a sideways row. It is as wide as its text needs to keep every
+/// card about the same height.
+class _FactCard extends StatelessWidget {
+  const _FactCard({
+    required this.index,
+    required this.text,
+    this.header,
+    this.footer,
+  });
+
+  final int index;
+  final String text;
+  final Widget? header;
+  final Widget? footer;
+
+  static const double _minWidth = 150;
+
+  /// Fits a score such as "0.90  Supported  (dummy)" on one line.
+  static const double _minWidthWithHeader = 190;
+  static const double _maxWidth = 440;
+
+  @override
+  Widget build(BuildContext context) {
+    final span = TextSpan(
+      style: DefaultTextStyle.of(context).style.merge(
+        const TextStyle(color: Color(0xFFF4F4F4), fontSize: 14, height: 1.3),
+      ),
+      children: [
+        TextSpan(
+          text: '$index  ',
+          style: const TextStyle(
+            color: kVoxelPrimary,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        TextSpan(text: text),
+      ],
+    );
+    final scaler = MediaQuery.textScalerOf(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.07),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: SizedBox(
+        width: header == null
+            ? _textWidth(span, scaler, lines: 4, from: _minWidth)
+            : _textWidth(span, scaler, lines: 3, from: _minWidthWithHeader),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [?header, Text.rich(span), ?footer],
+        ),
+      ),
+    );
+  }
+
+  /// The narrowest width that fits [span] on [lines] lines.
+  static double _textWidth(
+    TextSpan span,
+    TextScaler scaler, {
+    required int lines,
+    required double from,
+  }) {
+    final painter = TextPainter(
+      text: span,
+      textDirection: TextDirection.ltr,
+      textScaler: scaler,
+    );
+    var width = from;
+    painter.layout(maxWidth: width);
+    while (width < _maxWidth && painter.computeLineMetrics().length > lines) {
+      width += 10;
+      painter.layout(maxWidth: width);
+    }
+    painter.dispose();
+    return width;
   }
 }
 

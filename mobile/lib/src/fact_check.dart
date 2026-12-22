@@ -99,13 +99,14 @@ class _CheckableFactsPanelState extends State<CheckableFactsPanel> {
           ? (index) => _FactResult(
               result: result,
               score: result.scores[widget.facts[index]],
-              scrollIntoView: index == firstFlagged,
             )
           : null,
       factFooter: enabled && result != null
           ? (index) =>
                 _FactSource(result.scores[widget.facts[index]]?.sourceTitle)
           : null,
+      sideways: true,
+      focusedFact: firstFlagged < 0 ? null : firstFlagged,
     );
   }
 
@@ -115,7 +116,7 @@ class _CheckableFactsPanelState extends State<CheckableFactsPanel> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         FilledButton.icon(
-          style: voxelButtonStyle(),
+          style: voxelButtonStyle(compact: true),
           onPressed: _checking ? null : _check,
           icon: const Icon(Icons.fact_check_outlined, size: 16),
           label: Text(_checking ? 'CHECKING...' : 'CHECK FACTS'),
@@ -147,7 +148,7 @@ class _ResultBanner extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       color: result.isDummy ? _kDummyYellow : kIbmBlue,
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       child: Text(
         result.isDummy
             ? 'DUMMY SCORES, not real'
@@ -162,57 +163,31 @@ class _ResultBanner extends StatelessWidget {
   }
 }
 
-class _FactResult extends StatefulWidget {
-  const _FactResult({
-    required this.result,
-    required this.score,
-    required this.scrollIntoView,
-  });
+class _FactResult extends StatelessWidget {
+  const _FactResult({required this.result, required this.score});
 
   final FactCheckResult result;
   final FactScore? score;
-  final bool scrollIntoView;
-
-  @override
-  State<_FactResult> createState() => _FactResultState();
-}
-
-class _FactResultState extends State<_FactResult> {
-  @override
-  void initState() {
-    super.initState();
-    if (!widget.scrollIntoView) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      unawaited(
-        Scrollable.ensureVisible(
-          context,
-          duration: const Duration(milliseconds: 400),
-          curve: Curves.easeOut,
-        ),
-      );
-    });
-  }
 
   @override
   Widget build(BuildContext context) {
-    final fact = widget.score;
+    final fact = this.score;
     final score = fact?.score;
     final (String text, Color color) = switch ((fact, score)) {
       (null, _) => ('No source yet', Colors.white70),
       (_, null) => ('Could not be scored', Colors.white70),
-      (_, final double value) when value < widget.result.passMark => (
+      (_, final double value) when value < result.passMark => (
         '${value.toStringAsFixed(2)}  Needs review',
         kVoxelError,
       ),
       (_, final double value) => (
-        '${value.toStringAsFixed(2)}  Supported by source',
+        '${value.toStringAsFixed(2)}  Supported',
         _kSupported,
       ),
     };
-    final dummy = widget.result.isDummy && score != null;
+    final dummy = result.isDummy && score != null;
     return Padding(
-      padding: const EdgeInsets.only(top: 1, bottom: 3),
+      padding: const EdgeInsets.only(bottom: 2),
       child: Text(
         dummy ? '$text  (dummy)' : text,
         style: TextStyle(
@@ -235,9 +210,11 @@ class _FactSource extends StatelessWidget {
     final title = this.title;
     if (title == null || title.isEmpty) return const SizedBox.shrink();
     return Padding(
-      padding: const EdgeInsets.only(top: 4),
+      padding: const EdgeInsets.only(top: 2),
       child: Text(
         'Source: $title',
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
         style: const TextStyle(
           color: Colors.white70,
           fontSize: 12,
