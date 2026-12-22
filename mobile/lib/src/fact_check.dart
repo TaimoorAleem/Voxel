@@ -212,6 +212,14 @@ class _CheckableFactsPanelState extends State<CheckableFactsPanel> {
   }
 }
 
+/// A 0 to 1 score as a whole number out of 100. A score under [passMark] is
+/// never rounded up to it.
+int scoreOutOf100(double score, {required double passMark}) {
+  final rounded = (score * 100).round();
+  final pass = (passMark * 100).round();
+  return score < passMark && rounded >= pass ? pass - 1 : rounded;
+}
+
 bool _needsReview(FactCheckResult result, String fact) {
   final score = result.scores[fact]?.score;
   return score != null && score < result.passMark;
@@ -295,7 +303,7 @@ class _CheckSteps extends StatelessWidget {
             ? ''
             : notCovered
             ? 'No scores, so a person should check these facts'
-            : 'Below ${plan.passMark.toStringAsFixed(2)}, a person should '
+            : 'Below ${(plan.passMark * 100).round()}, a person should '
                   'review the fact',
         false,
       ),
@@ -518,8 +526,16 @@ class _FactResult extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (score != null)
-            Text(
-              score.toStringAsFixed(2),
+            Text.rich(
+              TextSpan(
+                text: '${scoreOutOf100(score, passMark: result.passMark)}',
+                children: const <InlineSpan>[
+                  TextSpan(
+                    text: '/100',
+                    style: TextStyle(fontSize: 12, letterSpacing: 0),
+                  ),
+                ],
+              ),
               style: TextStyle(
                 color: color,
                 fontSize: 24,

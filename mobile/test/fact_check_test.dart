@@ -95,13 +95,22 @@ void main() {
     expect(find.textContaining('Fact one.'), findsOneWidget);
   });
 
+  test('scores are shown out of 100', () {
+    expect(scoreOutOf100(0.1009, passMark: 0.7), 10);
+    expect(scoreOutOf100(0.29, passMark: 0.7), 29);
+    expect(scoreOutOf100(0.7, passMark: 0.7), 70);
+    expect(scoreOutOf100(1, passMark: 0.7), 100);
+    // A fact below the pass mark never shows the pass mark itself.
+    expect(scoreOutOf100(0.698, passMark: 0.7), 69);
+  });
+
   testWidgets('dummy scores are always labelled', (tester) async {
     await tester.pumpWidget(_app());
-    expect(find.textContaining('0.10'), findsNothing);
+    expect(find.textContaining('/100'), findsNothing);
     await tester.tap(find.text('CHECK FACTS'));
     await _finishCheck(tester);
     expect(find.text('DUMMY SCORES, not real'), findsOneWidget);
-    expect(find.text('0.10'), findsOneWidget);
+    expect(find.text('10/100'), findsOneWidget);
     expect(find.text('Needs review'), findsOneWidget);
     expect(find.text('dummy score'), findsOneWidget);
     expect(find.text('Not in curriculum'), findsNWidgets(2));
@@ -217,7 +226,7 @@ void main() {
       find.text('Scored by IBM watsonx.governance (us-south)'),
       findsOneWidget,
     );
-    expect(find.text('0.70'), findsOneWidget);
+    expect(find.text('70/100'), findsOneWidget);
     expect(
       find.textContaining(RegExp('dummy', caseSensitive: false)),
       findsNothing,
@@ -285,7 +294,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.getRect(claim).right, lessThan(panel.right));
     expect(
-      tester.getRect(find.text('0.10')).right,
+      tester.getRect(find.text('10/100')).right,
       lessThanOrEqualTo(tester.getRect(claim).left),
     );
     expect(tester.takeException(), isNull);
@@ -323,7 +332,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('CHECK FACTS'));
     await _finishCheck(tester);
-    expect(find.text('0.10'), findsOneWidget);
+    expect(find.text('10/100'), findsOneWidget);
   });
 
   testWidgets('shows each step while it happens', (tester) async {
@@ -353,11 +362,11 @@ void main() {
 
     // Scoring takes as long as it takes.
     await tester.pump(const Duration(seconds: 30));
-    expect(find.textContaining('Below 0.70'), findsNothing);
+    expect(find.textContaining('Below 70'), findsNothing);
     scoring.complete(FactCheckResult.fromJson(_reply()));
     await tester.pump();
     await tester.pump();
-    expect(find.textContaining('Below 0.70'), findsOneWidget);
+    expect(find.textContaining('Below 70'), findsOneWidget);
     expect(find.text('CHECKING...'), findsOneWidget);
 
     // Every finished step stays a while before the facts come back.
@@ -370,11 +379,11 @@ void main() {
       CheckableFactsPanel.doneTime - const Duration(milliseconds: 100),
     );
     expect(find.byIcon(Icons.check_circle_rounded), findsNWidgets(4));
-    expect(find.text('0.10'), findsNothing);
+    expect(find.text('10/100'), findsNothing);
 
     await tester.pump(const Duration(milliseconds: 100));
     await tester.pumpAndSettle();
-    expect(find.text('0.10'), findsOneWidget);
+    expect(find.text('10/100'), findsOneWidget);
     expect(find.text('1. Read facts'), findsNothing);
   });
 
