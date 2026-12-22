@@ -44,7 +44,7 @@ const int kSaturnDiagramYawVariants = 8;
 /// is modelled in metres around a [kSaturnRocketHeightMeters] rocket whose
 /// base is the model origin, so it renders 1:1 when its largest dimension is
 /// this many metres.
-const double kSaturnDiagramExtentMeters = 1.49;
+const double kSaturnDiagramExtentMeters = 1.46;
 
 /// Asset path of the diagram copy whose cards face [variant] * 45 degrees
 /// round from +Z towards +X.

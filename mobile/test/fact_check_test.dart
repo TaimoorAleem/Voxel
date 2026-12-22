@@ -25,11 +25,12 @@ Map<String, dynamic> _reply({Object? dummy = true, double score = 0.1}) =>
 Widget _app({
   bool hasServer = true,
   Future<FactCheckResult> Function()? check,
+  double width = 300,
   double height = 400,
 }) => MaterialApp(
   home: Scaffold(
     body: SizedBox(
-      width: 300,
+      width: width,
       height: height,
       child: CheckableFactsPanel(
         topic: 'door lock',
@@ -54,10 +55,7 @@ void main() {
     expect(find.textContaining('0.10'), findsNothing);
     await tester.tap(find.text('CHECK FACTS'));
     await tester.pumpAndSettle();
-    expect(
-      find.text('DUMMY SCORES, not from watsonx.governance'),
-      findsOneWidget,
-    );
+    expect(find.text('DUMMY SCORES, not real'), findsOneWidget);
     expect(find.text('0.10  Needs review  (dummy)'), findsOneWidget);
     expect(find.text('No source yet'), findsNWidgets(2));
   });
@@ -89,7 +87,10 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('0.70  Supported by source'), findsOneWidget);
-    expect(find.textContaining(RegExp('dummy', caseSensitive: false)), findsNothing);
+    expect(
+      find.textContaining(RegExp('dummy', caseSensitive: false)),
+      findsNothing,
+    );
   });
 
   testWidgets('an error shows no score and can be tried again', (tester) async {
@@ -116,11 +117,27 @@ void main() {
   });
 
   testWidgets('scrolls to the first fact that needs review', (tester) async {
-    await tester.pumpWidget(_app(height: 190));
+    await tester.pumpWidget(_app(height: 215));
     await tester.tap(find.text('CHECK FACTS'));
     await tester.pumpAndSettle();
     final flagged = tester.getRect(find.text('0.10  Needs review  (dummy)'));
-    expect(flagged.bottom, lessThanOrEqualTo(190));
+    final claim = tester.getRect(find.text('A disputed claim.'));
+    expect(flagged.bottom, lessThanOrEqualTo(claim.top));
+    expect(claim.bottom, lessThanOrEqualTo(215));
+  });
+
+  testWidgets('a wide panel puts the button on the title row', (tester) async {
+    await tester.pumpWidget(_app(width: 690, height: 155));
+    final title = tester.getRect(find.text('DOOR LOCK'));
+    final button = tester.getRect(find.text('CHECK FACTS'));
+    expect(button.top, lessThan(title.bottom));
+    expect(button.left, greaterThan(title.right));
+
+    await tester.tap(find.text('CHECK FACTS'));
+    await tester.pumpAndSettle();
+    final claim = tester.getRect(find.text('A disputed claim.'));
+    expect(claim.bottom, lessThanOrEqualTo(155));
+    expect(tester.takeException(), isNull);
   });
 
   group('checkFacts', () {
@@ -142,9 +159,8 @@ void main() {
     });
     tearDown(() => server.close(force: true));
 
-    MeshyProxyClient client() => MeshyProxyClient(
-      baseUri: Uri.parse('http://127.0.0.1:${server.port}'),
-    );
+    MeshyProxyClient client() =>
+        MeshyProxyClient(baseUri: Uri.parse('http://127.0.0.1:${server.port}'));
 
     test('reads scores', () async {
       status = 200;

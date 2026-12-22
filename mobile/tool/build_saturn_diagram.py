@@ -35,7 +35,7 @@ MODEL_MIN_Y, MODEL_MAX_Y = 0.07, 110.76  # scene.gltf bounds, model units
 K = ROCKET_HEIGHT / (MODEL_MAX_Y - MODEL_MIN_Y)  # metres per model unit
 YAW_VARIANTS = 8
 
-CARD_W, CARD_H = 0.36, 0.18  # metres
+CARD_W, CARD_H = 0.46, 0.23  # metres
 CARD_INNER_X = 0.15  # distance of the card's inner edge from the rocket axis
 LINE_W = 0.007
 DOT_R = 0.011
@@ -60,28 +60,28 @@ LABELS = [
          target=(25.0, 5.05), ibm=False,
          body='Five F-1 engines made nearly 7.7 million pounds of thrust and '
               'lifted the rocket 38 miles in about 2.5 minutes.'),
-    dict(name='second_stage', title='Second Stage', side=1, card_y=0.92,
+    dict(name='second_stage', title='Second Stage', side=1, card_y=0.90,
          target=(56.0, 5.07), ibm=False,
          body='Five J-2 engines burned for about 6 minutes and carried the '
               'rocket to roughly 115 miles altitude.'),
-    dict(name='third_stage', title='Third Stage', side=1, card_y=1.22,
+    dict(name='third_stage', title='Third Stage', side=1, card_y=1.20,
          target=(79.0, 3.30), ibm=False,
          body='A single J-2 engine that fired twice: once to reach Earth '
               'orbit, then again to send Apollo toward the Moon.'),
-    dict(name='service_module', title='Service Module', side=1, card_y=1.53,
+    dict(name='service_module', title='Service Module', side=1, card_y=1.50,
          target=(96.8, 1.97), ibm=False,
          body='Housed the propulsion system used to steer the spacecraft, '
               'enter lunar orbit, and return to Earth.'),
     dict(name='instrument_unit', title='Instrument Unit', side=-1,
-         card_y=1.27, target=(86.84, 3.30), ibm=True,
+         card_y=1.12, target=(86.84, 3.30), ibm=True,
          body='The brain of the Saturn V. Its computers guided the rocket '
               'and timed every stage.'),
-    dict(name='lunar_module', title='Lunar Module', side=-1, card_y=1.53,
+    dict(name='lunar_module', title='Lunar Module', side=-1, card_y=1.41,
          target=(90.1, 2.87), ibm=False,
          body='Rode inside this adapter. It carried two astronauts from '
               'lunar orbit to the surface and back.'),
     dict(name='command_module_columbia', title='Command Module Columbia',
-         side=-1, card_y=1.78, target=(100.5, 1.40), ibm=False,
+         side=-1, card_y=1.70, target=(100.5, 1.40), ibm=False,
          body='The living quarters for the astronauts and the only part of '
               'the spacecraft that returned to Earth.'),
 ]
@@ -136,22 +136,22 @@ def render_card(label):
     title_color = (0x78, 0xA9, 0xFF) if label['ibm'] else (0x9C, 0xD3, 0xFF)
     d.text((left, 64), title_lines[0], font=title_font, fill=title_color)
 
-    body_top = 168
-    body_bottom = 392 if label['ibm'] else 480
+    body_top = 178
+    body_bottom = 398 if label['ibm'] else 484
     body_font, body_lines, line_h = fit_font(
-        FONT, 50, lambda f: wrap(f, label['body'], max_w), max_w,
-        body_bottom - body_top, 1.22)
+        FONT, 66, lambda f: wrap(f, label['body'], max_w), max_w,
+        body_bottom - body_top, 1.2)
     for i, line in enumerate(body_lines):
         d.text((left, body_top + i * line_h), line, font=body_font,
                fill=(0xF2, 0xF4, 0xF8))
 
     if label['ibm']:
         badge = 'BUILT BY IBM IN HUNTSVILLE, ALABAMA'
-        bf = ImageFont.truetype(FONT_BOLD, 38)
+        bf = ImageFont.truetype(FONT_BOLD, 44)
         bw = bf.getlength(badge)
-        d.rounded_rectangle((left, 404, left + bw + 36, 470), radius=8,
+        d.rounded_rectangle((left, 414, left + bw + 36, 484), radius=8,
                             fill=IBM_BLUE)
-        d.text((left + 18, 415), badge, font=bf, fill=(255, 255, 255))
+        d.text((left + 18, 424), badge, font=bf, fill=(255, 255, 255))
 
     img.save(os.path.join(OUT_DIR, label['name'] + '.png'), optimize=True)
 

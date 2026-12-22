@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:ar_flutter_plugin_2/ar_flutter_plugin.dart';
 import 'package:ar_flutter_plugin_2/datatypes/config_planedetection.dart';
@@ -25,6 +26,7 @@ import 'server_locator.dart';
 import 'voxel_ui.dart';
 
 const _jobPollInterval = Duration(seconds: 3);
+
 /// Placed size of generated and saved models: the largest side of the model
 /// in metres (about 42 cm, three times the earlier 14 cm).
 const _generatedModelScale = 0.42;
@@ -1159,15 +1161,24 @@ class _ARMeshyPageState extends State<ARMeshyPage> with WidgetsBindingObserver {
                   final showLibrary = !keyboardOpen;
                   // Header, the server status or offline note, and the list.
                   const libraryReserve = 90.0;
-                  const factsTop = 56.0;
-                  final factsMaxHeight =
-                      (constraints.maxHeight -
-                              factsTop -
-                              (showLibrary ? libraryReserve : 0))
-                          .clamp(72.0, double.infinity)
-                          .toDouble();
-                  final factsWidth = (constraints.maxWidth * 0.28)
-                      .clamp(200.0, 250.0)
+                  // Room for the Back button, top right.
+                  const backReserve = 108.0;
+                  final factsShown =
+                      _factsVisible && GenerationSession.modelPrompt != null;
+                  // The facts already show the topic, so the status is only
+                  // needed beside them when it says something else.
+                  final showStatus =
+                      !factsShown ||
+                      _sessionState != ARSessionState.placed ||
+                      _isGenerating;
+                  // Under half the height, so the model stays in view.
+                  final factsMaxHeight = math
+                      .min(
+                        constraints.maxHeight * 0.47,
+                        constraints.maxHeight -
+                            (showLibrary ? libraryReserve : 0),
+                      )
+                      .clamp(72.0, double.infinity)
                       .toDouble();
                   final libraryMaxWidth =
                       (constraints.maxWidth - sideWidth - 12)
@@ -1175,18 +1186,47 @@ class _ARMeshyPageState extends State<ARMeshyPage> with WidgetsBindingObserver {
                           .toDouble();
                   return Stack(
                     children: [
-                      // Status, top left.
+                      // watsonx facts across the top, then the status.
                       Positioned(
                         top: 0,
                         left: 0,
-                        child: ConstrainedBox(
-                          constraints: BoxConstraints(maxWidth: sideWidth),
-                          child: VoxelStatusPill(
-                            icon: status.icon,
-                            title: status.title,
-                            message: status.message,
-                            busy: status.busy,
-                          ),
+                        right: backReserve,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (factsShown)
+                              ConstrainedBox(
+                                constraints: BoxConstraints(
+                                  maxHeight: factsMaxHeight,
+                                ),
+                                child: CheckableFactsPanel(
+                                  topic: GenerationSession.modelPrompt!,
+                                  facts: GenerationSession.facts,
+                                  source: GenerationSession.factsSource,
+                                  loading: _factsLoading,
+                                  error: _factsError,
+                                  onRetry: () => _ensureFacts(force: true),
+                                  onClose: () =>
+                                      setState(() => _factsVisible = false),
+                                  onCheck: _meshyClient?.checkFacts,
+                                ),
+                              ),
+                            if (factsShown && showStatus)
+                              const SizedBox(height: 8),
+                            if (showStatus)
+                              ConstrainedBox(
+                                constraints: BoxConstraints(
+                                  maxWidth: sideWidth,
+                                ),
+                                child: VoxelStatusPill(
+                                  icon: status.icon,
+                                  title: status.title,
+                                  message: status.message,
+                                  busy: status.busy,
+                                ),
+                              ),
+                          ],
                         ),
                       ),
                       // Prompt panel or control bar, bottom left.
@@ -1281,30 +1321,6 @@ class _ARMeshyPageState extends State<ARMeshyPage> with WidgetsBindingObserver {
                               onRefresh: _meshyClient == null
                                   ? null
                                   : () => unawaited(_loadSavedModels()),
-                            ),
-                          ),
-                        ),
-                      // watsonx facts, right side under the Back button.
-                      if (_factsVisible &&
-                          GenerationSession.modelPrompt != null)
-                        Positioned(
-                          top: factsTop,
-                          right: 0,
-                          width: factsWidth,
-                          child: ConstrainedBox(
-                            constraints: BoxConstraints(
-                              maxHeight: factsMaxHeight,
-                            ),
-                            child: CheckableFactsPanel(
-                              topic: GenerationSession.modelPrompt!,
-                              facts: GenerationSession.facts,
-                              source: GenerationSession.factsSource,
-                              loading: _factsLoading,
-                              error: _factsError,
-                              onRetry: () => _ensureFacts(force: true),
-                              onClose: () =>
-                                  setState(() => _factsVisible = false),
-                              onCheck: _meshyClient?.checkFacts,
                             ),
                           ),
                         ),

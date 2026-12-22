@@ -95,12 +95,16 @@ class _CheckableFactsPanelState extends State<CheckableFactsPanel> {
       onRetry: widget.onRetry,
       onClose: widget.onClose,
       action: enabled ? _buildAction(result) : null,
-      factFooter: enabled && result != null
+      factHeader: enabled && result != null
           ? (index) => _FactResult(
               result: result,
               score: result.scores[widget.facts[index]],
               scrollIntoView: index == firstFlagged,
             )
+          : null,
+      factFooter: enabled && result != null
+          ? (index) =>
+                _FactSource(result.scores[widget.facts[index]]?.sourceTitle)
           : null,
     );
   }
@@ -111,9 +115,9 @@ class _CheckableFactsPanelState extends State<CheckableFactsPanel> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         FilledButton.icon(
-          style: voxelButtonStyle(compact: true),
+          style: voxelButtonStyle(),
           onPressed: _checking ? null : _check,
-          icon: const Icon(Icons.fact_check_outlined, size: 14),
+          icon: const Icon(Icons.fact_check_outlined, size: 16),
           label: Text(_checking ? 'CHECKING...' : 'CHECK FACTS'),
         ),
         if (_checkError != null)
@@ -121,7 +125,7 @@ class _CheckableFactsPanelState extends State<CheckableFactsPanel> {
             padding: const EdgeInsets.only(top: 4),
             child: Text(
               'Not checked. $_checkError',
-              style: const TextStyle(color: kVoxelError, fontSize: 10.5),
+              style: const TextStyle(color: kVoxelError, fontSize: 12.5),
             ),
           ),
       ],
@@ -142,16 +146,15 @@ class _ResultBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: double.infinity,
       color: result.isDummy ? _kDummyYellow : kIbmBlue,
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
       child: Text(
         result.isDummy
-            ? 'DUMMY SCORES, not from watsonx.governance'
+            ? 'DUMMY SCORES, not real'
             : 'Scored by ${result.service}',
         style: TextStyle(
           color: result.isDummy ? kVoxelBackground : Colors.white,
-          fontSize: 10.5,
+          fontSize: 13,
           fontWeight: FontWeight.w700,
         ),
       ),
@@ -184,7 +187,6 @@ class _FactResultState extends State<_FactResult> {
       unawaited(
         Scrollable.ensureVisible(
           context,
-          alignment: 1,
           duration: const Duration(milliseconds: 400),
           curve: Curves.easeOut,
         ),
@@ -197,8 +199,8 @@ class _FactResultState extends State<_FactResult> {
     final fact = widget.score;
     final score = fact?.score;
     final (String text, Color color) = switch ((fact, score)) {
-      (null, _) => ('No source yet', Colors.white54),
-      (_, null) => ('Could not be scored', Colors.white54),
+      (null, _) => ('No source yet', Colors.white70),
+      (_, null) => ('Could not be scored', Colors.white70),
       (_, final double value) when value < widget.result.passMark => (
         '${value.toStringAsFixed(2)}  Needs review',
         kVoxelError,
@@ -210,24 +212,37 @@ class _FactResultState extends State<_FactResult> {
     };
     final dummy = widget.result.isDummy && score != null;
     return Padding(
-      padding: const EdgeInsets.only(top: 2),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            dummy ? '$text  (dummy)' : text,
-            style: TextStyle(
-              color: color,
-              fontSize: 11.5,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          if (fact != null && fact.sourceTitle.isNotEmpty)
-            Text(
-              'Source: ${fact.sourceTitle}',
-              style: const TextStyle(color: Colors.white54, fontSize: 9.5),
-            ),
-        ],
+      padding: const EdgeInsets.only(top: 1, bottom: 3),
+      child: Text(
+        dummy ? '$text  (dummy)' : text,
+        style: TextStyle(
+          color: color,
+          fontSize: 14,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+  }
+}
+
+class _FactSource extends StatelessWidget {
+  const _FactSource(this.title);
+
+  final String? title;
+
+  @override
+  Widget build(BuildContext context) {
+    final title = this.title;
+    if (title == null || title.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: Text(
+        'Source: $title',
+        style: const TextStyle(
+          color: Colors.white70,
+          fontSize: 12,
+          height: 1.3,
+        ),
       ),
     );
   }

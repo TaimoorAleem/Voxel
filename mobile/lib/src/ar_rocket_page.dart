@@ -1157,7 +1157,7 @@ class RocketPartsSheet extends StatelessWidget {
               children: [
                 // Header row
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(14, 6, 4, 6),
+                  padding: const EdgeInsets.fromLTRB(20, 8, 8, 8),
                   child: Row(
                     children: [
                       Icon(
@@ -1177,7 +1177,7 @@ class RocketPartsSheet extends StatelessWidget {
                           'ROCKET SUBSYSTEMS',
                           style: TextStyle(
                             color: Colors.white,
-                            fontSize: 13,
+                            fontSize: 15,
                             fontWeight: FontWeight.w700,
                             letterSpacing: 1.2,
                           ),
@@ -1201,11 +1201,11 @@ class RocketPartsSheet extends StatelessWidget {
                   child: ListView.separated(
                     controller: scrollController,
                     padding: const EdgeInsets.symmetric(
-                      vertical: 8,
-                      horizontal: 10,
+                      vertical: 12,
+                      horizontal: 14,
                     ),
                     itemCount: parts.length,
-                    separatorBuilder: (_, s) => const SizedBox(height: 4),
+                    separatorBuilder: (_, s) => const SizedBox(height: 10),
                     itemBuilder: (_, index) {
                       final part = parts[index];
                       return _PartListTile(
@@ -1249,11 +1249,11 @@ class _PartListTile extends StatelessWidget {
           ),
         ),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           child: Row(
             children: [
-              Text(part.emoji, style: const TextStyle(fontSize: 18)),
-              const SizedBox(width: 10),
+              Text(part.emoji, style: const TextStyle(fontSize: 22)),
+              const SizedBox(width: 14),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -1263,18 +1263,18 @@ class _PartListTile extends StatelessWidget {
                       style: const TextStyle(
                         color: Colors.white,
                         fontWeight: FontWeight.w600,
-                        fontSize: 12,
-                        letterSpacing: 1.0,
+                        fontSize: 14.5,
+                        letterSpacing: 0.6,
                       ),
                     ),
-                    const SizedBox(height: 1),
+                    const SizedBox(height: 3),
                     Text(
                       part.shortDescription,
-                      maxLines: 1,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        color: _lightColor.withValues(alpha: 0.8),
-                        fontSize: 11,
+                        color: _lightColor.withValues(alpha: 0.9),
+                        fontSize: 13,
                       ),
                     ),
                   ],
@@ -1349,7 +1349,7 @@ class _PartDetailSheetState extends State<PartDetailSheet> {
       // Overlays stay compact over the camera feed even with large system fonts.
       maxScaleFactor: 1.0,
       child: DraggableScrollableSheet(
-        initialChildSize: 0.8,
+        initialChildSize: 0.92,
         minChildSize: 0.4,
         maxChildSize: 0.92,
         builder: (_, scrollController) {
@@ -1363,66 +1363,101 @@ class _PartDetailSheetState extends State<PartDetailSheet> {
                 ),
               ),
             ),
-            child: ListView(
-              controller: scrollController,
-              padding: EdgeInsets.fromLTRB(14, 6, 6, 12 + bottomPadding),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    Text(part.emoji, style: const TextStyle(fontSize: 20)),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                Expanded(
+                  child: ListView(
+                    controller: scrollController,
+                    padding: const EdgeInsets.fromLTRB(20, 10, 12, 10),
+                    children: [
+                      Row(
                         children: [
                           Text(
-                            part.name.toUpperCase(),
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w700,
-                              fontSize: 13.5,
-                              letterSpacing: 1.1,
+                            part.emoji,
+                            style: const TextStyle(fontSize: 26),
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  part.name.toUpperCase(),
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 17,
+                                    letterSpacing: 0.8,
+                                  ),
+                                ),
+                                const SizedBox(height: 3),
+                                Text(
+                                  part.shortDescription,
+                                  style: const TextStyle(
+                                    color: _primaryColor,
+                                    fontWeight: FontWeight.w500,
+                                    fontSize: 13.5,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
-                          const SizedBox(height: 1),
-                          Text(
-                            part.shortDescription,
-                            style: const TextStyle(
-                              color: _primaryColor,
-                              fontWeight: FontWeight.w500,
-                              fontSize: 11,
+                          IconButton(
+                            visualDensity: VisualDensity.compact,
+                            icon: const Icon(
+                              Icons.close_rounded,
+                              color: Colors.white54,
+                              size: 18,
                             ),
+                            onPressed: () => Navigator.of(context).pop(),
                           ),
                         ],
                       ),
-                    ),
-                    IconButton(
-                      visualDensity: VisualDensity.compact,
-                      icon: const Icon(
-                        Icons.close_rounded,
-                        color: Colors.white54,
-                        size: 18,
+                      const Divider(
+                        color: _primaryColor,
+                        height: 18,
+                        thickness: 1,
                       ),
-                      onPressed: () => Navigator.of(context).pop(),
-                    ),
-                  ],
-                ),
-                const Divider(color: _primaryColor, height: 12, thickness: 1),
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: Text(
-                    part.details,
-                    style: TextStyle(
-                      color: _lightColor.withValues(alpha: 0.9),
-                      fontSize: 12.5,
-                      height: 1.45,
-                    ),
+                      Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: Text(
+                          part.details,
+                          style: const TextStyle(
+                            color: Color(0xFFF4F4F4),
+                            fontSize: 15,
+                            height: 1.45,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      if (_error != null) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          _error!,
+                          style: const TextStyle(
+                            color: kVoxelError,
+                            fontSize: 14,
+                          ),
+                        ),
+                      ],
+                      if (_facts != null)
+                        // FactsPanel uses Flexible, so it needs a bounded height.
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(maxHeight: 360),
+                          child: FactsPanel(
+                            topic: _facts!.topic,
+                            facts: _facts!.facts,
+                            source: _facts!.source,
+                          ),
+                        ),
+                    ],
                   ),
                 ),
-                const SizedBox(height: 10),
+                // Fixed below the text, so it is always in view.
                 if (_facts == null && widget.client != null)
-                  Align(
-                    alignment: Alignment.centerLeft,
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(20, 8, 12, 10 + bottomPadding),
                     child: FilledButton.icon(
                       style: FilledButton.styleFrom(
                         backgroundColor: kIbmBlue,
@@ -1434,9 +1469,9 @@ class _PartDetailSheetState extends State<PartDetailSheet> {
                         minimumSize: const Size(0, 34),
                         iconSize: 16,
                         textStyle: const TextStyle(
-                          fontSize: 11.5,
+                          fontSize: 13,
                           fontWeight: FontWeight.w700,
-                          letterSpacing: 0.8,
+                          letterSpacing: 0.6,
                         ),
                         shape: const BeveledRectangleBorder(
                           borderRadius: BorderRadius.only(
@@ -1459,26 +1494,6 @@ class _PartDetailSheetState extends State<PartDetailSheet> {
                       label: Text(
                         _loading ? 'ASKING GRANITE...' : 'ASK WATSONX FOR MORE',
                       ),
-                    ),
-                  ),
-                if (_error != null) ...[
-                  const SizedBox(height: 8),
-                  Text(
-                    _error!,
-                    style: const TextStyle(
-                      color: kVoxelError,
-                      fontSize: 12,
-                    ),
-                  ),
-                ],
-                if (_facts != null)
-                  // FactsPanel uses Flexible, so it needs a bounded height.
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxHeight: 360),
-                    child: FactsPanel(
-                      topic: _facts!.topic,
-                      facts: _facts!.facts,
-                      source: _facts!.source,
                     ),
                   ),
               ],
