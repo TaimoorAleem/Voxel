@@ -12,8 +12,6 @@ import html
 import json
 import os
 import re
-import shutil
-import subprocess
 import sys
 from pathlib import Path
 
@@ -27,42 +25,18 @@ def squash(text):
     return re.sub(r"\s+", " ", text).strip()
 
 
-def find_pdftotext():
-    """pdftotext comes with Git for Windows, which often leaves it off the PATH."""
-    found = shutil.which("pdftotext")
-    git = shutil.which("git")
-    if not found and git:
-        beside_git = Path(git).resolve().parents[1] / "mingw64" / "bin" / "pdftotext.exe"
-        found = str(beside_git) if beside_git.exists() else None
-    if not found:
-        sys.exit("pdftotext was not found. Install Git for Windows, which includes it.")
-    return found
+def curriculum_unit(name, unit):
+    """The title and paragraphs of one unit of the curriculum, the answer key."""
+    page = (HERE / name).read_text(encoding="utf-8")
+    section = re.search(rf'(?s)<section id="{re.escape(unit)}">(.*?)</section>', page)
+    if section is None:
+        sys.exit(f"{name} has no unit called {unit}.")
 
+    def words(markup):
+        return squash(html.unescape(re.sub(r"<[^>]+>", "", markup)))
 
-def source_passages(source):
-    """The passages used as the answer key, cut from the saved source file."""
-    path = HERE / "sources" / source["file"]
-    if not path.exists():
-        sys.exit(f"Missing {path}. Download it from {source['url']}")
-    if path.suffix == ".pdf":
-        raw = subprocess.run([find_pdftotext(), "-enc", "UTF-8", "-layout", str(path), "-"],
-                             capture_output=True, check=True).stdout
-        text = squash(raw.decode("utf-8", "replace"))
-        start = text.index(source["from"])
-        end = text.index(source["to"], start) + len(source["to"])
-        return [text[start:end]]
-    page = path.read_text(encoding="utf-8")
-    page = re.sub(r"(?s)<(script|style).*?</\1>", " ", page)
-    page = re.sub(r"(?i)<(/p|/h\d|/li|br|/div)[^>]*>", "\n", page)
-    page = html.unescape(re.sub(r"<[^>]+>", "", page))
-    lines = [squash(line) for line in page.split("\n")]
-    found = []
-    for start in source["paragraphs_starting"]:
-        match = next((line for line in lines if line.startswith(start)), None)
-        if match is None:
-            sys.exit(f"Passage not found in {path.name}: {start}")
-        found.append(match)
-    return found
+    title = words(re.search(r"(?s)<h2>(.*?)</h2>", section[1])[1])
+    return title, [words(p) for p in re.findall(r"(?s)<p>(.*?)</p>", section[1])]
 
 
 def saved_facts(check):
@@ -76,31 +50,33 @@ def saved_facts(check):
 
 
 def checked_review(check, number, context):
-    """Why a fact needs review and what its source says, written from the source.
+    """Why a fact needs review and what the curriculum says.
 
-    Its quote must be in the scored passages word for word.
+    "curriculum_says" must be in the scored paragraphs word for word.
     """
     review = check.get("reviews", {}).get(str(number))
-    if review and not any(review["quote"] in passage for passage in context):
-        sys.exit(f"The review of {check['id']}-{number} quotes words that are not in its source.")
+    if review and not any(review["curriculum_says"] in paragraph for paragraph in context):
+        sys.exit(f"The review of {check['id']}-{number} quotes words that are not in the curriculum.")
     return review
 
 
 def build_rows(setup):
+    """Every saved fact of every check, with the unit it is checked against."""
+    curriculum = setup["curriculum"]
     rows = []
     for check in setup["checks"]:
         topic, facts, written_by = saved_facts(check)
-        context = source_passages(check["source"])
-        for number in check["fact_numbers"]:
+        title, context = curriculum_unit(curriculum["file"], check["unit"])
+        for number, fact in enumerate(facts, 1):
             rows.append({
                 "record_id": f"{check['id']}-{number}",
                 "input_text": f"Write facts about: {topic}",
-                "generated_text": facts[number - 1],
+                "generated_text": fact,
                 "context": context,
                 "topic": topic,
                 "written_by": written_by,
-                "source_title": check["source"]["title"],
-                "source_url": check["source"]["url"],
+                "source_title": f"{curriculum['name']}, {title}",
+                "source_url": f"{curriculum['file']}#{check['unit']}",
                 "why": check["why"],
                 "review": checked_review(check, number, context),
             })

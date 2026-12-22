@@ -54,7 +54,7 @@ String saturnDiagramAsset(int variant) =>
     'assets/models/flashcards/saturn_diagram_$variant.gltf';
 
 /// Facts IBM Granite wrote about the Saturn V, saved so they can be checked
-/// against sources. `governance/check_setup.json` scores this same file, so
+/// against the curriculum. `governance/check_setup.json` scores this same file, so
 /// the text must not change.
 Future<LessonFacts> loadSaturnFacts() async {
   final json =

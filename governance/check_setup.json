@@ -1,95 +1,49 @@
 {
-  "purpose": "Score facts Voxel already saved against trusted sources with IBM watsonx.governance. Sources and pass mark were fixed before the first run.",
+  "purpose": "Score facts Voxel already saved against a written curriculum with IBM watsonx.governance. The curriculum and pass mark are fixed before the first run.",
   "metric": "faithfulness",
   "method": "granite_guardian",
   "pass_mark": 0.7,
   "pass_mark_reason": "IBM's default for this metric in ibm-watsonx-gov 1.5.2",
+  "curriculum": {
+    "file": "curriculum.html",
+    "name": "Sample curriculum"
+  },
   "checks": [
     {
       "id": "lock",
       "model_id": "honjjto4yq0ffjtaj",
-      "fact_numbers": [6],
-      "why": "Known disputed claim, chosen on purpose. This is not a random sample.",
-      "source": {
-        "title": "D.T. Potts, Lock and Key in Ancient Mesopotamia, Mesopotamia XXV (1990), p. 187",
-        "url": "https://www.yeshiva.org.il/midrash/pdf/wiki/potts_1990_-_lock_and_key_in_ancient_mes.pdf",
-        "file": "potts-1990.pdf",
-        "from": "Pitt-Rivers, in his seminal study",
-        "to": "years old"
-      },
+      "unit": "locks",
+      "why": "Its last fact is a known disputed claim, chosen on purpose. This is not a random sample.",
       "reviews": {
         "6": {
-          "why": "The source calls the 4,000 year date unfounded. It came from a misread report on a lock from Iraq, not Egypt.",
-          "source_says": "In Egypt, this lock did not appear to be older than Roman times, which began there about 2,000 years ago.",
-          "quote": "did not appear to antedate the Roman period"
+          "why": "The curriculum says the 4,000 year date is not proven. It came from a misread report about a lock found in Iraq.",
+          "curriculum_says": "In Egypt, this kind of lock does not appear to be older than Roman times, about 2,000 years ago."
         }
       }
     },
     {
       "id": "red-panda",
       "model_id": "homnko6gd81dsiv0m",
-      "fact_numbers": [1, 2, 3, 4, 5, 6],
-      "why": "Ordinary facts for comparison. All six saved facts are scored, none left out.",
-      "source": {
-        "title": "Smithsonian's National Zoo, Red panda",
-        "url": "https://nationalzoo.si.edu/animals/red-panda",
-        "file": "zoo-red-panda.html",
-        "paragraphs_starting": [
-          "Red pandas, like giant pandas, are bamboo eaters",
-          "Red pandas are skilled climbers",
-          "In contrast with other carnivores their size",
-          "Most recent genetic research",
-          "Red pandas live in high-altitude",
-          "Bamboo constitutes about 95%",
-          "Like giant pandas, red pandas grasp plant stems",
-          "Red pandas are solitary except"
-        ]
-      }
+      "unit": "red-pandas",
+      "why": "Ordinary facts for comparison."
     },
     {
       "id": "saturn-v",
       "facts_file": "mobile/assets/saturn_v_facts.json",
-      "fact_numbers": [1, 2, 4, 6],
-      "why": "First answer Granite gave for the Saturn V diagram. All six facts are scored, none left out.",
-      "source": {
-        "title": "NASA, What Was the Saturn V?",
-        "url": "https://www.nasa.gov/learning-resources/for-kids-and-students/what-was-the-saturn-v-grades-5-8/",
-        "file": "nasa-saturn-v.html",
-        "paragraphs_starting": [
-          "The Saturn V was a rocket NASA built",
-          "The Saturn V rocket was 111 meters",
-          "The Saturn V was developed at NASA",
-          "The first Saturn V launched with a crew",
-          "The Saturn V that launched the Skylab"
-        ]
-      }
-    },
-    {
-      "id": "saturn-v-engines",
-      "facts_file": "mobile/assets/saturn_v_facts.json",
-      "fact_numbers": [3, 5],
-      "why": "The two engine facts. The NASA page does not name the engines, so they use the Smithsonian page.",
-      "source": {
-        "title": "Smithsonian, Looking Closer at the Saturn V",
-        "url": "https://airandspace.si.edu/stories/editorial/looking-closer-saturn-v",
-        "file": "smithsonian-saturn-v.html",
-        "paragraphs_starting": [
-          "The crewed Apollo missions were each launched",
-          "First Stage: The five F-1 engines",
-          "Second Stage: The five J-2 engines",
-          "Third Stage: The one J-2 engine"
-        ]
-      },
+      "unit": "saturn-v",
+      "why": "First answer Granite gave for the Saturn V diagram.",
       "reviews": {
+        "1": {
+          "why": "The height is right, but \"most powerful ever built\" is out of date.",
+          "curriculum_says": "It no longer holds that record. NASA's SLS rocket, first launched in 2022, makes 15% more thrust."
+        },
         "3": {
-          "why": "The second and third stages used the same type of engine, the J-2. Only the first stage was different.",
-          "source_says": "First stage: five F-1 engines. Second stage: five J-2 engines. Third stage: one J-2 engine.",
-          "quote": "Third Stage: The one J-2 engine"
+          "why": "Only the first stage was different. The other two stages used the same type of engine, the J-2.",
+          "curriculum_says": "The second stage used five J-2 engines, and the third stage used one J-2 engine."
         },
         "5": {
-          "why": "The source never compares these engines with others, so it does not back up \"most powerful ever built\".",
-          "source_says": "The five F-1 engines together produced nearly 7.7 million pounds of thrust.",
-          "quote": "producing nearly 7.7 million pounds of thrust"
+          "why": "The F-1 holds the record only among engines with a single combustion chamber, not among all engines.",
+          "curriculum_says": "The RD-170, a later engine from the Soviet Union, has four chambers and makes more thrust."
         }
       }
     }

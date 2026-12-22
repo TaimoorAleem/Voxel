@@ -16,14 +16,17 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-from run_check import saved_facts
+from run_check import build_rows, make_record
 
 HERE = Path(__file__).resolve().parent
 
-# Made-up scores for the layout. Round numbers on purpose, so they look like
-# placeholders. They are not a prediction of what governance will return.
-# The low ones are for claims we read in the sources and found no support for.
-SAMPLE_SCORES = {"lock": 0.1, "red-panda": 0.9, "saturn-v": 0.9, "saturn-v-engines": 0.1}
+
+def sample_scores(rows):
+    """Made-up scores for practice and layout. Round numbers on purpose, so they
+    look like placeholders. They are not a prediction of what governance will
+    return. The low ones are facts we read and found the curriculum disagrees with."""
+    return {row["record_id"]: 0.1 if row["review"] else 0.9 for row in rows}
+
 
 PAGE = """<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
@@ -47,14 +50,14 @@ button{{font:inherit;font-weight:600;color:#fff;background:#0f62fe;border:0;padd
 button.quiet{{color:#0f62fe;background:#e0e0e0}}
 form{{display:inline}}
 </style></head><body>{banner}<main>
-<h1>Does a trusted source support what the AI said?</h1>
+<h1>Does the curriculum support what the AI said?</h1>
 <p class="meta">{intro} Pass mark {pass_mark} ({pass_reason}).</p>
 {controls}
 <table><thead><tr><th>Fact shown in Voxel</th><th>Score</th><th>Result</th></tr></thead>
 <tbody>{rows}</tbody></table>
-<p class="meta">Score: faithfulness, from 0 to 1. It measures how well the listed source supports the fact.
+<p class="meta">Score: faithfulness, from 0 to 1. It measures how well the curriculum supports the fact.
 It does not prove a fact true or false.</p>
-<p class="meta">The lock fact was chosen because we already knew it was disputed. All six saved red panda facts are included.</p>
+<p class="meta">The curriculum is a short sample written for this demo. The lock was chosen because we already knew its last fact was disputed. Every saved fact on each topic is included.</p>
 <p class="meta">This page was made for the demo. It is not the watsonx.governance product screen. {runs}</p>
 </main></body></html>
 """
@@ -67,7 +70,7 @@ def row(fact, pass_mark, sample, pending):
     elif fact["score"] is None:
         score, css, label = "n/a", "", "Not scored (error)"
     elif fact["score"] >= pass_mark:
-        score, css, label = f"{fact['score']:.2f}", "above", "✓ Supported by source"
+        score, css, label = f"{fact['score']:.2f}", "above", "✓ Supported"
     else:
         score, css, label = f"{fact['score']:.2f}", "below", "⚑ Needs review"
     if sample and not pending:
@@ -116,12 +119,8 @@ def render(runs, controls=""):
 
 def render_sample():
     setup = json.loads((HERE / "check_setup.json").read_text(encoding="utf-8"))
-    facts = [{"fact": saved_facts(check)[1][number - 1],
-              "score": SAMPLE_SCORES[check["id"]],
-              "source_title": check["source"]["title"],
-              "source_url": check["source"]["url"]}
-             for check in setup["checks"] for number in check["fact_numbers"]]
-    return page({"pass_mark": setup["pass_mark"], "facts": facts},
+    rows = build_rows(setup)
+    return page(make_record(setup, rows, sample_scores(rows), "", "", dummy=True),
                 "Made-up numbers that show how this page will work.",
                 "No real run is shown here.", banner=SAMPLE_BANNER)
 

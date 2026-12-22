@@ -31,7 +31,7 @@ Map<String, dynamic> _reply({
     <String, Object?>{
       'fact': 'A disputed claim.',
       'score': score,
-      'source_title': 'A trusted paper',
+      'source_title': 'Sample curriculum, Unit 1',
       'review': ?review,
     },
   ],
@@ -46,7 +46,7 @@ Map<String, dynamic> _planReply({Object? dummy = true, String? savedRunAt}) =>
       'facts': <Map<String, Object?>>[
         <String, Object?>{
           'fact': 'A disputed claim.',
-          'source_title': 'A trusted paper',
+          'source_title': 'Sample curriculum, Unit 1',
         },
       ],
     };
@@ -104,10 +104,10 @@ void main() {
     expect(find.text('0.10'), findsOneWidget);
     expect(find.text('Needs review'), findsOneWidget);
     expect(find.text('dummy score'), findsOneWidget);
-    expect(find.text('No source yet'), findsNWidgets(2));
+    expect(find.text('Not in curriculum'), findsNWidgets(2));
   });
 
-  testWidgets('a flagged fact says why and what the source says', (
+  testWidgets('a flagged fact says why and what the curriculum says', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -117,8 +117,7 @@ void main() {
           _reply(
             review: <String, Object?>{
               'why': 'The date is unfounded.',
-              'source_says': 'It is about 2,000 years old.',
-              'quote': 'unfounded',
+              'curriculum_says': 'It is about 2,000 years old.',
             },
           ),
         ),
@@ -129,7 +128,7 @@ void main() {
     expect(find.text('Why it needs review'), findsNothing);
     await _finishCheck(tester);
     expect(find.text('Why it needs review'), findsOneWidget);
-    expect(find.text('What the source says'), findsOneWidget);
+    expect(find.text('What the curriculum says'), findsOneWidget);
 
     // Both parts fit on screen together at the end of the row.
     await tester.drag(find.textContaining('Fact one.'), const Offset(-3000, 0));
@@ -305,12 +304,12 @@ void main() {
     );
     await tester.pump(const Duration(seconds: 1));
     expect(find.textContaining('Fact one.'), findsNothing);
-    expect(find.textContaining('A trusted paper'), findsNothing);
+    expect(find.textContaining('Sample curriculum, Unit 1'), findsNothing);
 
     await tester.pump(CheckableFactsPanel.stepTime);
     await tester.pump();
     expect(
-      find.text('1 of 3 facts has a source: A trusted paper'),
+      find.text('Sample curriculum, Unit 1, for 1 of 3 facts'),
       findsOneWidget,
     );
     expect(find.textContaining('DUMMY'), findsNothing);
@@ -370,7 +369,9 @@ void main() {
 
     await toScoring(null);
     expect(
-      find.text('IBM watsonx.governance compares each fact with its source'),
+      find.text(
+        'IBM watsonx.governance compares each fact with the curriculum',
+      ),
       findsOneWidget,
     );
     await _finishCheck(tester);
@@ -383,7 +384,7 @@ void main() {
     await _finishCheck(tester);
   });
 
-  testWidgets('stops when the sources cannot be opened', (tester) async {
+  testWidgets('stops when the curriculum cannot be opened', (tester) async {
     var checks = 0;
     await tester.pumpWidget(
       _app(
@@ -440,7 +441,7 @@ void main() {
       expect(plan.isDummy, isTrue);
       expect(plan.passMark, 0.7);
       expect(plan.savedRunAt, isNull);
-      expect(plan.sources, {'A disputed claim.': 'A trusted paper'});
+      expect(plan.sources, {'A disputed claim.': 'Sample curriculum, Unit 1'});
     });
 
     test('passes on the server error', () async {

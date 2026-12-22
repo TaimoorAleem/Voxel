@@ -220,15 +220,11 @@ class _CheckSteps extends StatelessWidget {
       ? 'IBM Granite'
       : 'AI';
 
-  String _sourceText(FactCheckPlan plan) {
+  String _curriculumText(FactCheckPlan plan) {
     final titles = <String>{for (final fact in facts) ?plan.sources[fact]};
+    if (titles.isEmpty) return 'This topic is not in the curriculum yet';
     final covered = facts.where(plan.sources.containsKey).length;
-    final verb = covered == 1 ? 'has' : 'have';
-    // With several sources there is only room for who published them.
-    final names = titles.length == 1
-        ? titles.first
-        : titles.map((title) => title.split(',').first).join(' and ');
-    return '$covered of ${facts.length} facts $verb a source: $names';
+    return '${titles.join(' and ')}, for $covered of ${facts.length} facts';
   }
 
   String _scoreText(FactCheckPlan plan) {
@@ -237,7 +233,7 @@ class _CheckSteps extends StatelessWidget {
     }
     final savedAt = plan.savedRunAt;
     if (savedAt == null) {
-      return '${plan.service} compares each fact with its source';
+      return '${plan.service} compares each fact with the curriculum';
     }
     return 'Saved result from ${plan.service}, ${_date(savedAt)}';
   }
@@ -260,7 +256,7 @@ class _CheckSteps extends StatelessWidget {
             '${step < 3 ? ', not checked yet' : ''}',
         false,
       ),
-      ('2. Open sources', plan == null ? '' : _sourceText(plan), false),
+      ('2. Curriculum', plan == null ? '' : _curriculumText(plan), false),
       (
         '3. Score facts',
         plan == null ? '' : _scoreText(plan),
@@ -462,7 +458,7 @@ class _FactResult extends StatelessWidget {
     final fact = this.score;
     final score = fact?.score;
     final (String text, Color color) = switch ((fact, score)) {
-      (null, _) => ('No source yet', Colors.white60),
+      (null, _) => ('Not in curriculum', Colors.white60),
       (_, null) => ('Could not be scored', Colors.white60),
       (_, final double value) when value < result.passMark => (
         'Needs review',
@@ -512,7 +508,7 @@ class _FactResult extends StatelessWidget {
   }
 }
 
-/// Why a fact needs review and what its source says instead, side by side.
+/// Why a fact needs review and what the curriculum says instead, side by side.
 class _FactReviewText extends StatelessWidget {
   const _FactReviewText(this.review);
 
@@ -525,7 +521,7 @@ class _FactReviewText extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _column('Why it needs review', review.why, kVoxelError),
-        _column('What the source says', review.sourceSays, _kSupported),
+        _column('What the curriculum says', review.curriculumSays, _kSupported),
       ],
     );
   }

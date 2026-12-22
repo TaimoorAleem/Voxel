@@ -7,9 +7,9 @@ Then open http://localhost:8090
 
 Both modes return the same JSON from POST /api/score. Dummy replies carry
 "dummy": true, and the page labels anything not marked "dummy": false.
-A fact below the pass mark also carries its "review": why, and what the source
-says instead. These are kept in check_setup.json. They are not scores.
-GET /api/plan opens the facts and sources and says what a check will do, so
+A fact below the pass mark also carries its "review": why, and what the
+curriculum says instead. These are kept in check_setup.json. They are not scores.
+GET /api/plan opens the facts and the curriculum and says what a check will do, so
 the app can show each step.
 In governance mode the first complete run is saved and reused, so pressing the
 button again shows the same result and works without internet.
@@ -30,9 +30,8 @@ RESET = '<form method="post" action="/reset"><button class="quiet">Start over</b
 
 
 def dummy_scores(setup, rows):
-    scores = {row["record_id"]: make_report.SAMPLE_SCORES[row["record_id"].rsplit("-", 1)[0]]
-              for row in rows}
-    return run_check.make_record(setup, rows, scores, run_check.LOCAL_SERVICE, "none", dummy=True)
+    return run_check.make_record(setup, rows, make_report.sample_scores(rows),
+                                 run_check.LOCAL_SERVICE, "none", dummy=True)
 
 
 def governance_scores(setup, rows):
@@ -59,7 +58,7 @@ class Scorer:
         self.error = ""
 
     def plan(self):
-        """What a check will do. Opens the saved facts and the sources again."""
+        """What a check will do. Opens the saved facts and the curriculum again."""
         dummy = self.mode == "dummy"
         saved = None if dummy else make_report.first_complete(make_report.load_runs())
         return {
@@ -109,6 +108,9 @@ def handler(scorer):
         def do_GET(self):
             if self.path == "/":
                 self.reply(200, scorer.page(), "text/html")
+            elif self.path == "/" + scorer.setup["curriculum"]["file"]:
+                page = run_check.HERE / scorer.setup["curriculum"]["file"]
+                self.reply(200, page.read_text(encoding="utf-8"), "text/html")
             elif self.path == "/api/plan":
                 try:
                     status, body = 200, scorer.plan()

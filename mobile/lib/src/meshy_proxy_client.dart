@@ -369,16 +369,16 @@ class FactScore {
   final FactReview? review;
 }
 
-/// Why a fact needs review and what its trusted source says instead.
+/// Why a fact needs review and what the curriculum says instead.
 class FactReview {
-  const FactReview({required this.why, required this.sourceSays});
+  const FactReview({required this.why, required this.curriculumSays});
 
   final String why;
-  final String sourceSays;
+  final String curriculumSays;
 
   static FactReview? fromJson(Object? json) => switch (json) {
-    {'why': final String why, 'source_says': final String sourceSays} =>
-      FactReview(why: why, sourceSays: sourceSays),
+    {'why': final String why, 'curriculum_says': final String says} =>
+      FactReview(why: why, curriculumSays: says),
     _ => null,
   };
 }

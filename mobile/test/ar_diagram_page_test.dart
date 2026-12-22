@@ -13,17 +13,15 @@ Map<String, dynamic> _readJson(String assetPath) =>
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('every Saturn V fact has exactly one source to check against', () async {
+  test('the Saturn V facts are checked against the curriculum', () async {
     final facts = await loadSaturnFacts();
     expect(facts.source, contains('granite'));
-    final setup = _readJson('../governance/check_setup.json');
-    final numbers = <Object?>[
-      for (final check in (setup['checks'] as List).cast<Map>())
-        if (check['facts_file'] == 'mobile/assets/saturn_v_facts.json')
-          ...check['fact_numbers'] as List,
-    ];
-    expect(numbers, unorderedEquals([1, 2, 3, 4, 5, 6]));
     expect(facts.facts, hasLength(6));
+    final setup = _readJson('../governance/check_setup.json');
+    final checks = (setup['checks'] as List).cast<Map>().where(
+      (check) => check['facts_file'] == 'mobile/assets/saturn_v_facts.json',
+    );
+    expect(checks.single['unit'], 'saturn-v');
   });
 
   group('Saturn V diagram assets', () {
