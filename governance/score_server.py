@@ -7,6 +7,8 @@ Then open http://localhost:8090
 
 Both modes return the same JSON from POST /api/score. Dummy replies carry
 "dummy": true, and the page labels anything not marked "dummy": false.
+A fact below the pass mark also carries its "review": why, and what the source
+says instead. These are kept in check_setup.json. They are not scores.
 GET /api/plan opens the facts and sources and says what a check will do, so
 the app can show each step.
 In governance mode the first complete run is saved and reused, so pressing the
@@ -73,7 +75,8 @@ class Scorer:
         with self.lock:
             self.record, self.error = None, ""
             try:
-                self.record = MODES[self.mode](self.setup, self.rows)
+                self.record = run_check.add_reviews(
+                    MODES[self.mode](self.setup, self.rows), self.rows)
             except (Exception, SystemExit) as error:
                 self.error = str(error) or type(error).__name__
             return self.record

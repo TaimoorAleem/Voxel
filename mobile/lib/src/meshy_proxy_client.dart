@@ -330,11 +330,7 @@ class MeshyProxyException implements Exception {
 
 /// Six facts about a topic from IBM watsonx.ai, via the Voxel server.
 class LessonFacts {
-  const LessonFacts({
-    required this.topic,
-    required this.facts,
-    this.source,
-  });
+  const LessonFacts({required this.topic, required this.facts, this.source});
 
   final String topic;
   final List<String> facts;
@@ -359,11 +355,32 @@ class LessonFacts {
 
 /// How well a trusted source supports one fact.
 class FactScore {
-  const FactScore({required this.score, required this.sourceTitle});
+  const FactScore({
+    required this.score,
+    required this.sourceTitle,
+    this.review,
+  });
 
   /// Faithfulness from 0 to 1, or null if this fact could not be scored.
   final double? score;
   final String sourceTitle;
+
+  /// Set for a fact below the pass mark, when one was written.
+  final FactReview? review;
+}
+
+/// Why a fact needs review and what its trusted source says instead.
+class FactReview {
+  const FactReview({required this.why, required this.sourceSays});
+
+  final String why;
+  final String sourceSays;
+
+  static FactReview? fromJson(Object? json) => switch (json) {
+    {'why': final String why, 'source_says': final String sourceSays} =>
+      FactReview(why: why, sourceSays: sourceSays),
+    _ => null,
+  };
 }
 
 /// What a fact check will do, read from the scoring server before it scores.
@@ -445,6 +462,7 @@ class FactCheckResult {
             item['fact'] as String: FactScore(
               score: (item['score'] as num?)?.toDouble(),
               sourceTitle: item['source_title'] as String? ?? '',
+              review: FactReview.fromJson(item['review']),
             ),
       },
     );

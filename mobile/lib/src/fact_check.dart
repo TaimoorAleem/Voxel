@@ -140,6 +140,12 @@ class _CheckableFactsPanelState extends State<CheckableFactsPanel> {
       factFooter: result == null
           ? null
           : (i) => _FactSource(result.scores[facts[i]]?.sourceTitle),
+      factDetail: result == null
+          ? null
+          : (i) => switch (result.scores[facts[i]]?.review) {
+              final FactReview review => _FactReviewText(review),
+              null => null,
+            },
       isFlagged: result == null ? null : (i) => _needsReview(result, facts[i]),
       body: _checking
           ? _CheckSteps(
@@ -500,6 +506,61 @@ class _FactResult extends StatelessWidget {
                 height: 1.3,
               ),
             ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Why a fact needs review and what its source says instead, side by side.
+class _FactReviewText extends StatelessWidget {
+  const _FactReviewText(this.review);
+
+  final FactReview review;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _column('Why it needs review', review.why, kVoxelError),
+        _column('What the source says', review.sourceSays, _kSupported),
+      ],
+    );
+  }
+
+  Widget _column(String title, String text, Color color) {
+    return Container(
+      width: 268,
+      margin: const EdgeInsets.only(left: 16),
+      padding: const EdgeInsets.only(left: 12),
+      decoration: BoxDecoration(
+        border: Border(left: BorderSide(color: color, width: 2)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: TextStyle(
+              color: color,
+              fontSize: 12,
+              fontWeight: FontWeight.w500,
+              letterSpacing: 0,
+              height: 1.3,
+            ),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            text,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 13.5,
+              letterSpacing: 0.1,
+              height: 1.4,
+            ),
+          ),
         ],
       ),
     );

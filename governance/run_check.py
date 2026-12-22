@@ -75,6 +75,17 @@ def saved_facts(check):
     return model["prompt"], model["facts"], model["factsSource"]
 
 
+def checked_review(check, number, context):
+    """Why a fact needs review and what its source says, written from the source.
+
+    Its quote must be in the scored passages word for word.
+    """
+    review = check.get("reviews", {}).get(str(number))
+    if review and not any(review["quote"] in passage for passage in context):
+        sys.exit(f"The review of {check['id']}-{number} quotes words that are not in its source.")
+    return review
+
+
 def build_rows(setup):
     rows = []
     for check in setup["checks"]:
@@ -91,6 +102,7 @@ def build_rows(setup):
                 "source_title": check["source"]["title"],
                 "source_url": check["source"]["url"],
                 "why": check["why"],
+                "review": checked_review(check, number, context),
             })
     return rows
 
@@ -139,6 +151,15 @@ def make_record(setup, rows, scores, service, package, dummy, errors=None):
             "errors": (errors or {}).get(row["record_id"]),
         } for row in rows],
     }
+
+
+def add_reviews(record, rows):
+    """Adds the written review to each fact that scored below the pass mark."""
+    reviews = {row["record_id"]: row["review"] for row in rows}
+    for fact in record["facts"]:
+        if fact["score"] is not None and fact["score"] < record["pass_mark"]:
+            fact["review"] = reviews.get(fact["record_id"])
+    return record
 
 
 def score_with_governance(setup, rows):

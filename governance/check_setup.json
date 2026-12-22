@@ -16,6 +16,13 @@
         "file": "potts-1990.pdf",
         "from": "Pitt-Rivers, in his seminal study",
         "to": "years old"
+      },
+      "reviews": {
+        "6": {
+          "why": "The source calls the 4,000 year date unfounded. It came from a misread report on a lock from Iraq, not Egypt.",
+          "source_says": "In Egypt, this lock did not appear to be older than Roman times, which began there about 2,000 years ago.",
+          "quote": "did not appear to antedate the Roman period"
+        }
       }
     },
     {
@@ -72,6 +79,18 @@
           "Second Stage: The five J-2 engines",
           "Third Stage: The one J-2 engine"
         ]
+      },
+      "reviews": {
+        "3": {
+          "why": "The second and third stages used the same type of engine, the J-2. Only the first stage was different.",
+          "source_says": "First stage: five F-1 engines. Second stage: five J-2 engines. Third stage: one J-2 engine.",
+          "quote": "Third Stage: The one J-2 engine"
+        },
+        "5": {
+          "why": "The source never compares these engines with others, so it does not back up \"most powerful ever built\".",
+          "source_says": "The five F-1 engines together produced nearly 7.7 million pounds of thrust.",
+          "quote": "producing nearly 7.7 million pounds of thrust"
+        }
       }
     }
   ]

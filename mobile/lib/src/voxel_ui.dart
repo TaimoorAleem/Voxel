@@ -211,6 +211,7 @@ class FactsPanel extends StatelessWidget {
     this.action,
     this.factLeading,
     this.factFooter,
+    this.factDetail,
     this.sideways = false,
     this.isFlagged,
     this.body,
@@ -237,6 +238,9 @@ class FactsPanel extends StatelessWidget {
 
   /// Optional line under the fact at this index ([sideways] only).
   final Widget Function(int index)? factFooter;
+
+  /// Optional content to the right of the fact at this index ([sideways] only).
+  final Widget? Function(int index)? factDetail;
 
   /// Shows the facts as one short row that is swiped left and right.
   final bool sideways;
@@ -274,6 +278,7 @@ class FactsPanel extends StatelessWidget {
     text: facts[i],
     leading: factLeading?.call(i),
     footer: factFooter?.call(i),
+    detail: factDetail?.call(i),
     outlined: isFlagged?.call(i) ?? false,
   );
 
@@ -501,6 +506,7 @@ class _FactCard extends StatelessWidget {
     required this.text,
     this.leading,
     this.footer,
+    this.detail,
     this.outlined = false,
   });
 
@@ -508,6 +514,7 @@ class _FactCard extends StatelessWidget {
   final String text;
   final Widget? leading;
   final Widget? footer;
+  final Widget? detail;
   final bool outlined;
 
   static const double _minWidth = 160;
@@ -560,6 +567,7 @@ class _FactCard extends StatelessWidget {
               children: [Text.rich(span), ?footer],
             ),
           ),
+          ?detail,
         ],
       ),
     );

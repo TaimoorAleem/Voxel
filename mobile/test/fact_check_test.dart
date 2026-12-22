@@ -19,19 +19,23 @@ const _longFacts = <String>[
   'A disputed claim.',
 ];
 
-Map<String, dynamic> _reply({Object? dummy = true, double score = 0.1}) =>
-    <String, dynamic>{
-      'dummy': ?dummy,
-      'service': 'IBM watsonx.governance (us-south)',
-      'pass_mark': 0.7,
-      'facts': <Map<String, Object?>>[
-        <String, Object?>{
-          'fact': 'A disputed claim.',
-          'score': score,
-          'source_title': 'A trusted paper',
-        },
-      ],
-    };
+Map<String, dynamic> _reply({
+  Object? dummy = true,
+  double score = 0.1,
+  Object? review,
+}) => <String, dynamic>{
+  'dummy': ?dummy,
+  'service': 'IBM watsonx.governance (us-south)',
+  'pass_mark': 0.7,
+  'facts': <Map<String, Object?>>[
+    <String, Object?>{
+      'fact': 'A disputed claim.',
+      'score': score,
+      'source_title': 'A trusted paper',
+      'review': ?review,
+    },
+  ],
+};
 
 Map<String, dynamic> _planReply({Object? dummy = true, String? savedRunAt}) =>
     <String, dynamic>{
@@ -101,6 +105,58 @@ void main() {
     expect(find.text('Needs review'), findsOneWidget);
     expect(find.text('dummy score'), findsOneWidget);
     expect(find.text('No source yet'), findsNWidgets(2));
+  });
+
+  testWidgets('a flagged fact says why and what the source says', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _app(
+        width: 690,
+        check: () async => FactCheckResult.fromJson(
+          _reply(
+            review: <String, Object?>{
+              'why': 'The date is unfounded.',
+              'source_says': 'It is about 2,000 years old.',
+              'quote': 'unfounded',
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('CHECK FACTS'));
+    await tester.pump();
+    expect(find.text('Why it needs review'), findsNothing);
+    await _finishCheck(tester);
+    expect(find.text('Why it needs review'), findsOneWidget);
+    expect(find.text('What the source says'), findsOneWidget);
+
+    // Both parts fit on screen together at the end of the row.
+    await tester.drag(find.textContaining('Fact one.'), const Offset(-3000, 0));
+    await tester.pumpAndSettle();
+    final panel = tester.getRect(find.byType(FactsPanel));
+    final why = tester.getRect(find.text('The date is unfounded.'));
+    final says = tester.getRect(find.text('It is about 2,000 years old.'));
+    expect(why.left, greaterThan(panel.left));
+    expect(why.right, lessThan(says.left));
+    expect(says.right, lessThan(panel.right));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a flagged fact without a written review still shows', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _app(
+        check: () async => FactCheckResult.fromJson(
+          _reply(review: <String, Object?>{'why': 'Only half of it.'}),
+        ),
+      ),
+    );
+    await tester.tap(find.text('CHECK FACTS'));
+    await _finishCheck(tester);
+    expect(find.text('Needs review'), findsOneWidget);
+    expect(find.text('Why it needs review'), findsNothing);
   });
 
   testWidgets('a reply that does not say it is real counts as dummy', (
