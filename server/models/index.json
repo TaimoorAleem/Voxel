@@ -1,5 +1,22 @@
 [
   {
+    "id": "honjjto4yq0ffjtaj",
+    "prompt": "inside of a door lock",
+    "fileName": "honjjto4yq0ffjtaj.glb",
+    "glbPath": "/models/honjjto4yq0ffjtaj.glb",
+    "createdAt": "2026-11-30T20:35:33.806562Z",
+    "facts": [
+      "A door lock contains a cylinder that houses the keyway, which is the slot where you insert the key.",
+      "Inside the cylinder are spring-loaded pins that align with the cuts on the key to allow the lock to turn.",
+      "The cylinder is connected to a cam or tailpiece that rotates when the key turns, which in turn moves the bolt to lock or unlock the door.",
+      "Many locks use a wafer or disc tumbler system instead of pins, where flat wafers must be lifted to the correct height by the key.",
+      "Some high-security locks incorporate additional pins or wafers, called security pins or spools, that make picking the lock more difficult.",
+      "A surprising fact is that the original pin-tumbler lock design was invented over 4,000 years ago in ancient Egypt, and the basic principle is still used in many locks today."
+    ],
+    "factsSource": "IBM watsonx.ai (ibm/granite-4-h-small)",
+    "thumbnailUrl": "https://v3b.fal.media/files/b/0ab49634/bL7QVWSZ5r1_fCMR9nhGb_preview.png"
+  },
+  {
     "id": "homnko6gd81dsiv0m",
     "prompt": "a red panda sitting on a branch",
     "fileName": "homnko6gd81dsiv0m.glb",
