@@ -115,10 +115,19 @@ def handler(scorer):
     return Handler
 
 
+class Server(ThreadingHTTPServer):
+    # With reuse on, Windows lets two servers share a port, so the app could
+    # get dummy scores while a governance server is also running.
+    allow_reuse_address = False
+
+
 def main():
     if len(sys.argv) != 2 or sys.argv[1] not in MODES:
         sys.exit("Use: python score_server.py dummy   or   python score_server.py governance")
-    server = ThreadingHTTPServer(("127.0.0.1", PORT), handler(Scorer(sys.argv[1])))
+    try:
+        server = Server(("127.0.0.1", PORT), handler(Scorer(sys.argv[1])))
+    except OSError:
+        sys.exit(f"Port {PORT} is in use. Is a scoring server already running?")
     print(f"{sys.argv[1].upper()} mode. Open http://localhost:{PORT}  (Ctrl+C to stop)", flush=True)
     try:
         server.serve_forever()

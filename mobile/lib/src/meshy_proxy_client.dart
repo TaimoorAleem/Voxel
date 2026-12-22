@@ -91,6 +91,14 @@ class MeshyProxyClient {
     return LessonFacts.fromJson(response, fallbackTopic: topic);
   }
 
+  /// Asks the server to check saved facts against trusted sources.
+  Future<FactCheckResult> checkFacts() async => FactCheckResult.fromJson(
+    await _sendJsonRequest(
+      method: 'POST',
+      pathSegments: const <String>['api', 'fact-check'],
+    ),
+  );
+
   /// Models saved on the proxy from earlier generations, newest first.
   Future<List<SavedModel>> listSavedModels() async {
     final base = await _currentBaseUri();
@@ -337,6 +345,55 @@ class LessonFacts {
           ? facts.whereType<String>().toList(growable: false)
           : const <String>[],
       source: json['source'] as String?,
+    );
+  }
+}
+
+/// How well a trusted source supports one fact.
+class FactScore {
+  const FactScore({required this.score, required this.sourceTitle});
+
+  /// Faithfulness from 0 to 1, or null if this fact could not be scored.
+  final double? score;
+  final String sourceTitle;
+}
+
+class FactCheckResult {
+  const FactCheckResult({
+    required this.isDummy,
+    required this.service,
+    required this.passMark,
+    required this.scores,
+  });
+
+  /// True unless the server clearly says the scores are real.
+  final bool isDummy;
+  final String service;
+  final double passMark;
+
+  /// Scores by the exact fact text that was scored.
+  final Map<String, FactScore> scores;
+
+  factory FactCheckResult.fromJson(Map<String, dynamic> json) {
+    final facts = json['facts'];
+    final passMark = json['pass_mark'];
+    if (facts is! List || passMark is! num) {
+      throw const MeshyProxyException(
+        'The Voxel server returned an unexpected response.',
+      );
+    }
+    return FactCheckResult(
+      isDummy: json['dummy'] != false,
+      service: json['service'] as String? ?? '',
+      passMark: passMark.toDouble(),
+      scores: <String, FactScore>{
+        for (final item in facts.whereType<Map<String, dynamic>>())
+          if (item['fact'] is String)
+            item['fact'] as String: FactScore(
+              score: (item['score'] as num?)?.toDouble(),
+              sourceTitle: item['source_title'] as String? ?? '',
+            ),
+      },
     );
   }
 }

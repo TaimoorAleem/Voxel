@@ -202,6 +202,8 @@ class FactsPanel extends StatelessWidget {
     this.onRetry,
     this.onClose,
     this.header,
+    this.action,
+    this.factFooter,
   });
 
   final String topic;
@@ -214,6 +216,12 @@ class FactsPanel extends StatelessWidget {
 
   /// Optional content above the AI facts (for example curated text).
   final Widget? header;
+
+  /// Optional control between the source badge and the facts.
+  final Widget? action;
+
+  /// Optional line under the fact at this index.
+  final Widget Function(int index)? factFooter;
 
   @override
   Widget build(BuildContext context) {
@@ -263,6 +271,11 @@ class FactsPanel extends StatelessWidget {
               padding: const EdgeInsets.only(right: 8, bottom: 6),
               child: WatsonxBadge(source: source),
             ),
+            if (action != null)
+              Padding(
+                padding: const EdgeInsets.only(right: 8, bottom: 6),
+                child: action,
+              ),
             Flexible(
               child: SingleChildScrollView(
                 padding: const EdgeInsets.only(right: 8),
@@ -276,7 +289,11 @@ class FactsPanel extends StatelessWidget {
                       _FactsError(message: error!, onRetry: onRetry)
                     else
                       for (var i = 0; i < facts.length; i++)
-                        _FactTile(index: i + 1, text: facts[i]),
+                        _FactTile(
+                          index: i + 1,
+                          text: facts[i],
+                          footer: factFooter?.call(i),
+                        ),
                   ],
                 ),
               ),
@@ -289,10 +306,11 @@ class FactsPanel extends StatelessWidget {
 }
 
 class _FactTile extends StatelessWidget {
-  const _FactTile({required this.index, required this.text});
+  const _FactTile({required this.index, required this.text, this.footer});
 
   final int index;
   final String text;
+  final Widget? footer;
 
   @override
   Widget build(BuildContext context) {
@@ -320,13 +338,19 @@ class _FactTile extends StatelessWidget {
           ),
           const SizedBox(width: 7),
           Expanded(
-            child: Text(
-              text,
-              style: TextStyle(
-                color: kVoxelLight.withValues(alpha: 0.95),
-                fontSize: 11.5,
-                height: 1.3,
-              ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  text,
+                  style: TextStyle(
+                    color: kVoxelLight.withValues(alpha: 0.95),
+                    fontSize: 11.5,
+                    height: 1.3,
+                  ),
+                ),
+                ?footer,
+              ],
             ),
           ),
         ],

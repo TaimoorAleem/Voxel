@@ -31,11 +31,15 @@ class MeshyProxyApp {
     Duration? pollInterval,
     Duration? stageTimeout,
     Duration? falTypicalDuration,
+    Uri? factCheckUri,
+    Duration factCheckTimeout = const Duration(seconds: 85),
   }) : assert(meshyApi != null || falApi != null),
        _meshyApi = meshyApi,
        _falApi = falApi,
        _factsProvider = factsProvider,
        _library = library,
+       _factCheckUri = factCheckUri,
+       _factCheckTimeout = factCheckTimeout,
        _pollInterval = pollInterval ?? const Duration(seconds: 5),
        _stageTimeout = stageTimeout ?? const Duration(minutes: 12),
        _falTypicalDuration =
@@ -46,6 +50,11 @@ class MeshyProxyApp {
   final Duration _falTypicalDuration;
   final FactsProvider? _factsProvider;
   final ModelLibrary? _library;
+
+  /// The scoring server in `governance/`. Its timeout stays under the app's
+  /// 90 second request timeout.
+  final Uri? _factCheckUri;
+  final Duration _factCheckTimeout;
   final Duration _pollInterval;
   final Duration _stageTimeout;
   final Map<String, MeshyJob> _jobs = <String, MeshyJob>{};
@@ -65,6 +74,10 @@ class MeshyProxyApp {
 
     if (request.method == 'POST' && request.url.path == 'api/facts') {
       return _createFacts(request);
+    }
+
+    if (request.method == 'POST' && request.url.path == 'api/fact-check') {
+      return _checkFacts();
     }
 
     if (request.method == 'GET' && request.url.path == 'api/models') {
@@ -217,6 +230,40 @@ class MeshyProxyApp {
       return _jsonResponse(HttpStatus.badGateway, <String, Object?>{
         'error': error is FactsException ? error.message : error.toString(),
       });
+    }
+  }
+
+  /// Passes the check to the scoring server and returns its reply as it is,
+  /// including whether the scores are dummy or real.
+  Future<Response> _checkFacts() async {
+    final uri = _factCheckUri;
+    if (uri == null) {
+      return _jsonResponse(HttpStatus.serviceUnavailable, <String, Object?>{
+        'error': 'Fact checking is not set up on the Voxel server.',
+      });
+    }
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 5);
+    try {
+      final request = await client.postUrl(uri.replace(path: '/api/score'));
+      request.contentLength = 0;
+      final response = await request.close().timeout(_factCheckTimeout);
+      final body = jsonDecode(await response.transform(utf8.decoder).join());
+      if (body is! Map<String, dynamic>) {
+        throw const FormatException('not a JSON object');
+      }
+      stdout.writeln('[fact-check] HTTP ${response.statusCode}');
+      return _jsonResponse(response.statusCode, body);
+    } on Exception catch (error) {
+      stdout.writeln('[fact-check] error=$error');
+      return _jsonResponse(HttpStatus.badGateway, <String, Object?>{
+        'error': switch (error) {
+          SocketException() => 'The scoring server is not running.',
+          TimeoutException() => 'The scoring server took too long.',
+          _ => 'The scoring server sent an unknown reply.',
+        },
+      });
+    } finally {
+      client.close(force: true);
     }
   }
 

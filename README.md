@@ -28,6 +28,7 @@ Endpoints:
 
 * `POST /api/meshy/generate` and `GET /api/meshy/generate/:jobId` (job includes `facts`)
 * `POST /api/facts` with `{"topic": "..."}` returns six watsonx.ai facts
+* `POST /api/fact-check` scores saved facts against trusted sources, for the app's CHECK FACTS button. `run_demo.ps1` uses made-up scores labelled as dummy; add `-Scores governance` for real watsonx.governance scores. See `governance/README.md`
 * `GET /api/models` lists saved models, served from `GET /models/<id>.glb`
 
 ## Run the app on an Android phone (wireless)

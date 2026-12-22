@@ -1,8 +1,14 @@
 # Starts the Voxel server on Windows.
 #
+# It also starts the scoring server behind the app's CHECK FACTS button:
+#   .\run_demo.ps1                      made-up scores, labelled as dummy
+#   .\run_demo.ps1 -Scores governance   real scores from watsonx.governance
+#
 # 1. Copy .env.local.example to .env.local (same folder) and fill in your keys.
 #    .env.local is ignored by git, so keys never get committed.
 # 2. From this folder run:  powershell -ExecutionPolicy Bypass -File .\run_demo.ps1
+
+param([ValidateSet("dummy", "governance")][string]$Scores = "dummy")
 
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
@@ -21,5 +27,19 @@ Get-Content $envFile | ForEach-Object {
     }
 }
 
-dart pub get
-dart run bin/server.dart
+$scorer = $null
+$python = Join-Path $PSScriptRoot "..\governance\.venv\Scripts\python.exe"
+if (Test-Path $python) {
+    $script = Join-Path $PSScriptRoot "..\governance\score_server.py"
+    $scorer = Start-Process $python -ArgumentList "`"$script`"", $Scores -WindowStyle Minimized -PassThru
+    Write-Host "Fact check: $Scores scores, page at http://localhost:8090"
+} else {
+    Write-Host "Fact check is off. See governance\README.md to set it up."
+}
+
+try {
+    dart pub get
+    dart run bin/server.dart
+} finally {
+    if ($scorer -and -not $scorer.HasExited) { Stop-Process -Id $scorer.Id }
+}

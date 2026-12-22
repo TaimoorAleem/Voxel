@@ -16,6 +16,7 @@ import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:vector_math/vector_math_64.dart' hide Colors;
 
+import 'fact_check.dart';
 import 'hand_gesture_interpreter.dart';
 import 'meshy_proxy_client.dart';
 import 'model_cache.dart';
@@ -1294,7 +1295,7 @@ class _ARMeshyPageState extends State<ARMeshyPage> with WidgetsBindingObserver {
                             constraints: BoxConstraints(
                               maxHeight: factsMaxHeight,
                             ),
-                            child: FactsPanel(
+                            child: CheckableFactsPanel(
                               topic: GenerationSession.modelPrompt!,
                               facts: GenerationSession.facts,
                               source: GenerationSession.factsSource,
@@ -1303,6 +1304,7 @@ class _ARMeshyPageState extends State<ARMeshyPage> with WidgetsBindingObserver {
                               onRetry: () => _ensureFacts(force: true),
                               onClose: () =>
                                   setState(() => _factsVisible = false),
+                              onCheck: _meshyClient?.checkFacts,
                             ),
                           ),
                         ),

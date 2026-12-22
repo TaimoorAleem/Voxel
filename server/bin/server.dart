@@ -104,6 +104,7 @@ Future<void> main() async {
     ),
     factsProvider: factsProvider,
     library: library,
+    factCheckUri: Uri.parse(read('FACT_CHECK_URL') ?? 'http://127.0.0.1:8090'),
   );
 
   final server = await shelf_io.serve(
