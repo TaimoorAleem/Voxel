@@ -46,6 +46,102 @@
           "curriculum_says": "The RD-170, a later engine from the Soviet Union, has four chambers and makes more thrust."
         }
       }
+    },
+    {
+      "id": "mercury",
+      "facts_file": "server/saved_facts.json",
+      "facts_topic": "Mercury",
+      "unit": "mercury",
+      "why": "First answer Gemini gave for this planet.",
+      "reviews": {
+        "6": {
+          "why": "\"Confirmed\" is too strong. NASA says only that Mercury may have ice there.",
+          "curriculum_says": "NASA says these dark craters may have water ice inside."
+        }
+      }
+    },
+    {
+      "id": "venus",
+      "facts_file": "server/saved_facts.json",
+      "facts_topic": "Venus",
+      "unit": "venus",
+      "why": "First answer Gemini gave for this planet."
+    },
+    {
+      "id": "earth",
+      "facts_file": "server/saved_facts.json",
+      "facts_topic": "Earth",
+      "unit": "earth",
+      "why": "First answer Gemini gave for this planet."
+    },
+    {
+      "id": "mars",
+      "facts_file": "server/saved_facts.json",
+      "facts_topic": "Mars",
+      "unit": "mars",
+      "why": "First answer Gemini gave for this planet.",
+      "reviews": {
+        "2": {
+          "why": "\"Nearly three times\" is too high. It is closer to two and a half times.",
+          "curriculum_says": "It is about 21 km (13 miles) high, about two and a half times the height of Mount Everest."
+        },
+        "6": {
+          "why": "Being captured asteroids is only one idea. They may also have formed from pieces of Mars.",
+          "curriculum_says": "Scientists do not know yet where the two moons came from."
+        }
+      }
+    },
+    {
+      "id": "jupiter",
+      "facts_file": "server/saved_facts.json",
+      "facts_topic": "Jupiter",
+      "unit": "jupiter",
+      "why": "First answer Gemini gave for this planet.",
+      "reviews": {
+        "5": {
+          "why": "This is out of date. Jupiter now has 115 moons, and Saturn has more than twice as many.",
+          "curriculum_says": "Saturn had 274 confirmed moons as of March 2025, far more than any other planet."
+        }
+      }
+    },
+    {
+      "id": "saturn",
+      "facts_file": "server/saved_facts.json",
+      "facts_topic": "Saturn",
+      "unit": "saturn",
+      "why": "First answer Gemini gave for this planet.",
+      "reviews": {
+        "5": {
+          "why": "The number is out of date. It should be 274, not 146. The part about Titan is right.",
+          "curriculum_says": "Saturn had 274 confirmed moons as of March 2025, far more than any other planet."
+        }
+      }
+    },
+    {
+      "id": "uranus",
+      "facts_file": "server/saved_facts.json",
+      "facts_topic": "Uranus",
+      "unit": "uranus",
+      "why": "First answer Gemini gave for this planet.",
+      "reviews": {
+        "3": {
+          "why": "Uranus has 13 rings, but they were not all found in 1977, and they are not all dark.",
+          "curriculum_says": "Nine were found in 1977, two in 1986, and two more between 2003 and 2005."
+        }
+      }
+    },
+    {
+      "id": "neptune",
+      "facts_file": "server/saved_facts.json",
+      "facts_topic": "Neptune",
+      "unit": "neptune",
+      "why": "First answer Gemini gave for this planet.",
+      "reviews": {
+        "4": {
+          "why": "Neptune only looked much bluer than Uranus because older photos of it were adjusted.",
+          "curriculum_says": "In 2024, researchers processed the photos again and found that the two planets look much more alike."
+        }
+      }
     }
   ]
 }

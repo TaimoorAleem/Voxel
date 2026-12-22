@@ -43,6 +43,8 @@ def saved_facts(check):
     """The topic, the facts and who wrote them, for one entry in check_setup.json."""
     if "facts_file" in check:
         saved = json.loads((HERE.parent / check["facts_file"]).read_text(encoding="utf-8"))
+        if "facts_topic" in check:
+            saved = next(s for s in saved if s["topic"] == check["facts_topic"])
         return saved["topic"], saved["facts"], saved["source"]
     models = json.loads((SERVER / "models" / "index.json").read_text(encoding="utf-8"))
     model = next(model for model in models if model["id"] == check["model_id"])

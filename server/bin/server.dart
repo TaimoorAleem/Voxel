@@ -4,6 +4,7 @@ import 'package:genai_server/src/discovery_beacon.dart';
 import 'package:genai_server/src/lesson_facts.dart';
 import 'package:genai_server/src/meshy_proxy_app.dart';
 import 'package:genai_server/src/model_library.dart';
+import 'package:genai_server/src/saved_facts.dart';
 import 'package:shelf/shelf.dart';
 import 'package:shelf/shelf_io.dart' as shelf_io;
 
@@ -91,12 +92,25 @@ Future<void> main() async {
     );
   }
 
+  final savedFile = File('saved_facts.json');
+  final savedFacts = savedFile.existsSync()
+      ? SavedFactsProvider.read(savedFile)
+      : const <LessonFacts>[];
+  if (savedFacts.isNotEmpty) {
+    stdout.writeln(
+      'Saved facts: ${savedFacts.map((facts) => facts.topic).join(', ')}.',
+    );
+  }
+
   final FactsProvider? factsProvider = providers.isEmpty
       ? null
       : CachingFactsProvider(
-          providers.length == 1
-              ? providers.single
-              : FallbackFactsProvider(providers),
+          SavedFactsProvider(
+            savedFacts,
+            providers.length == 1
+                ? providers.single
+                : FallbackFactsProvider(providers),
+          ),
         );
 
   final library = ModelLibrary(Directory(read('VOXEL_MODELS_DIR') ?? 'models'));

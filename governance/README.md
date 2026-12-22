@@ -2,7 +2,11 @@
 
 Scores facts Voxel already saved against a written curriculum, using the real IBM
 watsonx.governance faithfulness metric. It only reads `server/models/index.json`,
-`mobile/assets/saturn_v_facts.json` and `server/.env.local`.
+`server/saved_facts.json`, `mobile/assets/saturn_v_facts.json` and `server/.env.local`.
+
+`server/saved_facts.json` holds Gemini's first answer for each planet, unedited. The
+Voxel server gives these when someone asks for a planet, so the app can check them:
+a check finds facts by their exact words.
 
 - `curriculum.html`: the source of truth, a short sample written for the demo. To use
   another one, keep one `<section id="...">` per unit with an `<h2>` and plain `<p>` paragraphs
