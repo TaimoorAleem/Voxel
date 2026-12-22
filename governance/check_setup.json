@@ -1,0 +1,43 @@
+{
+  "purpose": "Score facts Voxel already saved against trusted sources with IBM watsonx.governance. Sources and pass mark were fixed before the first run.",
+  "metric": "faithfulness",
+  "method": "granite_guardian",
+  "pass_mark": 0.7,
+  "pass_mark_reason": "IBM's default for this metric in ibm-watsonx-gov 1.5.2",
+  "checks": [
+    {
+      "id": "lock",
+      "model_id": "honjjto4yq0ffjtaj",
+      "fact_numbers": [6],
+      "why": "Known disputed claim, chosen on purpose. This is not a random sample.",
+      "source": {
+        "title": "D.T. Potts, Lock and Key in Ancient Mesopotamia, Mesopotamia XXV (1990), p. 187",
+        "url": "https://www.yeshiva.org.il/midrash/pdf/wiki/potts_1990_-_lock_and_key_in_ancient_mes.pdf",
+        "file": "potts-1990.pdf",
+        "from": "Pitt-Rivers, in his seminal study",
+        "to": "years old"
+      }
+    },
+    {
+      "id": "red-panda",
+      "model_id": "homnko6gd81dsiv0m",
+      "fact_numbers": [1, 2, 3, 4, 5, 6],
+      "why": "Ordinary facts for comparison. All six saved facts are scored, none left out.",
+      "source": {
+        "title": "Smithsonian's National Zoo, Red panda",
+        "url": "https://nationalzoo.si.edu/animals/red-panda",
+        "file": "zoo-red-panda.html",
+        "paragraphs_starting": [
+          "Red pandas, like giant pandas, are bamboo eaters",
+          "Red pandas are skilled climbers",
+          "In contrast with other carnivores their size",
+          "Most recent genetic research",
+          "Red pandas live in high-altitude",
+          "Bamboo constitutes about 95%",
+          "Like giant pandas, red pandas grasp plant stems",
+          "Red pandas are solitary except"
+        ]
+      }
+    }
+  ]
+}
