@@ -8,6 +8,8 @@ reads `server/models/index.json` and `server/.env.local`.
 - `run_check.py`: scores once and saves a new file in `results/` (`--dry-run` calls nothing)
 - `make_report.py`: builds `report.html` from real runs, which opens offline
 - `make_report.py --sample`: builds `sample-report.html`, a labelled mockup with made-up scores
+- `score_server.py dummy`: page at http://localhost:8090 with a button, using made-up scores from a local server
+- `score_server.py governance`: the same page and JSON, scored by the real service (first complete run is saved and reused)
 
 The lock fact is a known disputed claim, chosen on purpose. A low score means
 the source does not support the fact. It does not prove the fact false.

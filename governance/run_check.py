@@ -100,18 +100,26 @@ def find_instance(api_key):
     return found[0]["guid"], found[0]["region_id"]
 
 
-def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--dry-run", action="store_true")
-    args = parser.parse_args()
-    sys.stdout.reconfigure(encoding="utf-8")
+def make_record(setup, rows, scores, service, package, dummy, errors=None):
+    """One scoring result. Dummy and real results share this exact shape."""
+    return {
+        "dummy": dummy,
+        "ran_at": datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
+        "service": service, "package": package,
+        "metric": setup["metric"], "method": setup["method"],
+        "pass_mark": setup["pass_mark"],
+        "facts": [{
+            **{k: row[k] for k in ("record_id", "topic", "written_by", "source_title",
+                                   "source_url", "why")},
+            "fact": row["generated_text"],
+            "score": scores.get(row["record_id"]),
+            "errors": (errors or {}).get(row["record_id"]),
+        } for row in rows],
+    }
 
-    setup = json.loads((HERE / "check_setup.json").read_text(encoding="utf-8"))
-    rows = build_rows(setup)
-    if args.dry_run:
-        print(json.dumps(rows, indent=2, ensure_ascii=False))
-        return
 
+def score_with_governance(setup, rows):
+    """Score once with IBM watsonx.governance and save the result."""
     api_key = read_env()["WATSONX_API_KEY"]
     guid, region = find_instance(api_key)
     print(f"watsonx.governance is active in {region}. Scoring {len(rows)} facts...")
@@ -138,27 +146,32 @@ def main():
         data=pd.DataFrame([{c: row[c] for c in columns} for row in rows]), metrics=[metric])
     by_id = {r["record_id"]: r for r in result.to_dict()}
 
-    ran_at = datetime.datetime.now().astimezone()
-    record = {
-        "ran_at": ran_at.isoformat(timespec="seconds"),
-        "service": f"IBM watsonx.governance ({region})",
-        "package": "ibm-watsonx-gov " + version("ibm-watsonx-gov"),
-        "metric": setup["metric"], "method": setup["method"],
-        "pass_mark": setup["pass_mark"],
-        "facts": [{
-            **{k: row[k] for k in ("record_id", "topic", "written_by", "source_title",
-                                   "source_url", "why")},
-            "fact": row["generated_text"],
-            "score": by_id[row["record_id"]].get("value"),
-            "errors": by_id[row["record_id"]].get("errors"),
-        } for row in rows],
-    }
+    record = make_record(
+        setup, rows, {k: r.get("value") for k, r in by_id.items()},
+        f"IBM watsonx.governance ({region})",
+        "ibm-watsonx-gov " + version("ibm-watsonx-gov"), dummy=False,
+        errors={k: r.get("errors") for k, r in by_id.items()})
+    ran_at = datetime.datetime.fromisoformat(record["ran_at"])
     out = HERE / "results" / f"run-{ran_at:%Y%m%d-%H%M%S}.json"
     out.parent.mkdir(exist_ok=True)
     out.write_text(json.dumps(record, indent=2, ensure_ascii=False), encoding="utf-8")
-    for fact in record["facts"]:
-        print(fact["score"], "|", fact["fact"], "|", fact["errors"] or "")
     print("Saved", out.name)
+    return record
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--dry-run", action="store_true")
+    args = parser.parse_args()
+    sys.stdout.reconfigure(encoding="utf-8")
+
+    setup = json.loads((HERE / "check_setup.json").read_text(encoding="utf-8"))
+    rows = build_rows(setup)
+    if args.dry_run:
+        print(json.dumps(rows, indent=2, ensure_ascii=False))
+        return
+    for fact in score_with_governance(setup, rows)["facts"]:
+        print(fact["score"], "|", fact["fact"], "|", fact["errors"] or "")
 
 
 if __name__ == "__main__":
