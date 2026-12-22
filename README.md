@@ -29,7 +29,7 @@ Endpoints:
 * `POST /api/meshy/generate` and `GET /api/meshy/generate/:jobId` (job includes `facts`)
 * `POST /api/facts` with `{"topic": "..."}` returns six facts and which model wrote them
 * `POST /api/fact-check` scores saved facts against a written curriculum, for the app's CHECK FACTS button. `run_demo.ps1` uses real watsonx.governance scores, saved from the first complete run; add `-Scores dummy` for made-up scores labelled as dummy. See `governance/README.md`
-* `GET /api/models` lists saved models, served from `GET /models/<id>.glb`
+* `GET /api/models` lists saved models, served from `GET /models/<id>.glb`. A model with `"hidden": true` in `server/models/index.json` is left out of the app's library list; typing its name loads the saved copy after a 10 second loading step, without calling the 3D generator
 
 ## Run the app on an Android phone (wireless)
 

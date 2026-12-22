@@ -17,6 +17,7 @@ class CachedModel {
     this.factsSource,
     this.createdAt,
     this.sourceUrl,
+    this.hidden = false,
   });
 
   final String id;
@@ -31,6 +32,9 @@ class CachedModel {
   /// Server URL the GLB was downloaded from.
   final String? sourceUrl;
 
+  /// See [SavedModel.hidden].
+  final bool hidden;
+
   /// A safe file name for a model id.
   static String fileNameFor(String id) =>
       '${id.replaceAll(RegExp(r'[^A-Za-z0-9_\-]'), '_')}.glb';
@@ -44,6 +48,7 @@ class CachedModel {
         factsSource: model.factsSource,
         createdAt: model.createdAt,
         sourceUrl: model.glbUrl,
+        hidden: model.hidden,
       );
 
   /// This entry with the latest prompt, facts and date from the server.
@@ -58,6 +63,7 @@ class CachedModel {
       factsSource: hasFacts ? model.factsSource : factsSource,
       createdAt: model.createdAt ?? createdAt,
       sourceUrl: model.glbUrl,
+      hidden: model.hidden,
     );
   }
 
@@ -69,6 +75,7 @@ class CachedModel {
     'factsSource': factsSource,
     'createdAt': createdAt,
     'sourceUrl': sourceUrl,
+    if (hidden) 'hidden': true,
   };
 
   static CachedModel? fromJson(Object? json) {
@@ -99,6 +106,7 @@ class CachedModel {
       factsSource: factsSource is String ? factsSource : null,
       createdAt: createdAt is String ? createdAt : null,
       sourceUrl: sourceUrl is String ? sourceUrl : null,
+      hidden: json['hidden'] == true,
     );
   }
 
@@ -242,6 +250,7 @@ class ModelCache {
             factsSource: entry.factsSource,
             createdAt: entry.createdAt,
             localFileUri: _fileUri(directory, entry.fileName),
+            hidden: entry.hidden,
           ),
       ];
     } catch (_) {

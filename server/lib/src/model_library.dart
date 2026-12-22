@@ -12,6 +12,7 @@ class SavedModel {
     this.facts = const <String>[],
     this.factsSource,
     this.thumbnailUrl,
+    this.hidden = false,
   });
 
   final String id;
@@ -21,6 +22,9 @@ class SavedModel {
   final List<String> facts;
   final String? factsSource;
   final String? thumbnailUrl;
+
+  /// Left out of the app's library list. Typing its name still shows it.
+  final bool hidden;
 
   /// Path the phone requests on the proxy to download the GLB.
   String get glbPath => '/models/$fileName';
@@ -34,6 +38,7 @@ class SavedModel {
     'facts': facts,
     'factsSource': factsSource,
     'thumbnailUrl': thumbnailUrl,
+    if (hidden) 'hidden': true,
   };
 
   static SavedModel? tryFromJson(Object? json) {
@@ -53,6 +58,7 @@ class SavedModel {
       facts: facts is List ? facts.whereType<String>().toList() : <String>[],
       factsSource: json['factsSource'] as String?,
       thumbnailUrl: json['thumbnailUrl'] as String?,
+      hidden: json['hidden'] == true,
     );
   }
 }
@@ -163,9 +169,9 @@ class ModelLibrary {
 
   Future<void> _writeIndex() async {
     await _indexFile.writeAsString(
-      const JsonEncoder.withIndent('  ').convert(
-        _models.map((m) => m.toJson()).toList(),
-      ),
+      const JsonEncoder.withIndent(
+        '  ',
+      ).convert(_models.map((m) => m.toJson()).toList()),
       flush: true,
     );
   }

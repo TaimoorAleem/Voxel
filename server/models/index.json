@@ -31,7 +31,8 @@
       "Surprisingly, radar observations have confirmed that Mercury harbors water ice deep inside its permanently shadowed polar craters."
     ],
     "factsSource": "Google Gemini (gemini-3.5-flash-lite)",
-    "thumbnailUrl": "https://v3b.fal.media/files/b/0ab7804a/Dx5txq9WLPRxULoLDeytr_preview.png"
+    "thumbnailUrl": "https://v3b.fal.media/files/b/0ab7804a/Dx5txq9WLPRxULoLDeytr_preview.png",
+    "hidden": true
   },
   {
     "id": "hpbwg77m4v0ge4x41",
@@ -48,7 +49,8 @@
       "Surprising fact: Venus has virtually no magnetic field, which allows the solar wind to directly strip away particles from its upper atmosphere."
     ],
     "factsSource": "Google Gemini (gemini-3.5-flash-lite)",
-    "thumbnailUrl": "https://v3b.fal.media/files/b/0ab77fd8/GjKhomiUDzY_M3h7WAd2Y_preview.png"
+    "thumbnailUrl": "https://v3b.fal.media/files/b/0ab77fd8/GjKhomiUDzY_M3h7WAd2Y_preview.png",
+    "hidden": true
   },
   {
     "id": "hpbwo7ovlv0rd1enn",
@@ -65,7 +67,8 @@
       "Earth is not a perfect sphere; due to its centrifugal force from rotation, it bulges slightly at the equator."
     ],
     "factsSource": "Google Gemini (gemini-3.5-flash-lite)",
-    "thumbnailUrl": "https://v3b.fal.media/files/b/0ab7800f/nCyAvJ-kMwABuANECfGC8_preview.png"
+    "thumbnailUrl": "https://v3b.fal.media/files/b/0ab7800f/nCyAvJ-kMwABuANECfGC8_preview.png",
+    "hidden": true
   },
   {
     "id": "hpbwbt06nb1yyt6to",
@@ -82,7 +85,8 @@
       "Mars has two small, irregularly shaped moons named Phobos and Deimos, which are likely captured asteroids."
     ],
     "factsSource": "Google Gemini (gemini-3.5-flash-lite)",
-    "thumbnailUrl": "https://v3b.fal.media/files/b/0ab77fbd/ApkOP3W1-9t7sYlHxJdwa_preview.png"
+    "thumbnailUrl": "https://v3b.fal.media/files/b/0ab77fbd/ApkOP3W1-9t7sYlHxJdwa_preview.png",
+    "hidden": true
   },
   {
     "id": "hpbw4ornpq1rvzuf1",
@@ -99,7 +103,8 @@
       "Despite its massive size, Jupiter spins faster than any other planet, completing a full rotation in just under ten hours."
     ],
     "factsSource": "Google Gemini (gemini-3.5-flash-lite)",
-    "thumbnailUrl": "https://v3b.fal.media/files/b/0ab77f94/xH0-tx7yntOlkkRosDUSi_preview.png"
+    "thumbnailUrl": "https://v3b.fal.media/files/b/0ab77f94/xH0-tx7yntOlkkRosDUSi_preview.png",
+    "hidden": true
   },
   {
     "id": "hpbwoa3luy1kzxfo4",
@@ -116,7 +121,8 @@
       "At its north pole, Saturn has a strange, persistent hexagon-shaped storm pattern that has baffled scientists since its discovery."
     ],
     "factsSource": "Google Gemini (gemini-3.5-flash-lite)",
-    "thumbnailUrl": "https://v3b.fal.media/files/b/0ab7800c/wuDABdQ-swdZbiRlcmUOn_preview.png"
+    "thumbnailUrl": "https://v3b.fal.media/files/b/0ab7800c/wuDABdQ-swdZbiRlcmUOn_preview.png",
+    "hidden": true
   },
   {
     "id": "uranus-6da8808a",
@@ -133,7 +139,8 @@
       "Due to its unusual sideways tilt, each of its poles experiences continuous sunlight for 42 Earth years followed by 42 years of darkness."
     ],
     "factsSource": "Google Gemini (gemini-3.5-flash-lite)",
-    "thumbnailUrl": "https://v3b.fal.media/files/b/0ab78046/k4WzpzKlPK9TL8UPKxzFt_preview.png"
+    "thumbnailUrl": "https://v3b.fal.media/files/b/0ab78046/k4WzpzKlPK9TL8UPKxzFt_preview.png",
+    "hidden": true
   },
   {
     "id": "neptune-7f8b61ee",
@@ -150,7 +157,8 @@
       "Despite being freezing cold, Neptune's core is remarkably hot, radiating more than twice as much energy as it receives from the Sun."
     ],
     "factsSource": "Google Gemini (gemini-3.5-flash-lite)",
-    "thumbnailUrl": "https://v3b.fal.media/files/b/0ab78045/OhMYkPAb-ETywKdzP89u0_preview.png"
+    "thumbnailUrl": "https://v3b.fal.media/files/b/0ab78045/OhMYkPAb-ETywKdzP89u0_preview.png",
+    "hidden": true
   },
   {
     "id": "pluto-79dd6678",
@@ -167,7 +175,8 @@
       "Pluto has five known moons, the largest of which is Charon, which is so massive that Pluto and Charon actually orbit a common point in space outside of Pluto."
     ],
     "factsSource": "Google Gemini (gemini-3.5-flash-lite)",
-    "thumbnailUrl": "https://v3b.fal.media/files/b/0ab7805a/U-W_eprVUcI-OmhwQ6Thl_preview.png"
+    "thumbnailUrl": "https://v3b.fal.media/files/b/0ab7805a/U-W_eprVUcI-OmhwQ6Thl_preview.png",
+    "hidden": true
   },
   {
     "id": "homnko6gd81dsiv0m",

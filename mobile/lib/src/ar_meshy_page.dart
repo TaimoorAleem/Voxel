@@ -27,6 +27,9 @@ import 'voxel_ui.dart';
 
 const _jobPollInterval = Duration(seconds: 3);
 
+/// How long the loading step runs before a hidden saved model appears.
+const _savedModelDelay = Duration(seconds: 10);
+
 /// Placed size of generated and saved models: the largest side of the model
 /// in metres (about 42 cm, three times the earlier 14 cm).
 const _generatedModelScale = 0.42;
@@ -55,6 +58,7 @@ enum ARSessionState {
 enum MeshyGenerationStage {
   idle,
   missingProxyConfig,
+  preparing,
   submitting,
   previewing,
   refining,
@@ -150,6 +154,7 @@ class _ARMeshyPageState extends State<ARMeshyPage> with WidgetsBindingObserver {
   MeshyProxyClient? get _meshyClient => _locator.client;
 
   bool get _isGenerating =>
+      _generationStage == MeshyGenerationStage.preparing ||
       _generationStage == MeshyGenerationStage.submitting ||
       _generationStage == MeshyGenerationStage.previewing ||
       _generationStage == MeshyGenerationStage.refining;
@@ -562,6 +567,12 @@ class _ARMeshyPageState extends State<ARMeshyPage> with WidgetsBindingObserver {
 
     // The model already on the table stays until the new one is ready.
     final generationToken = ++_generationToken;
+    final saved =
+        hiddenModelFor(prompt, _savedModels) ??
+        hiddenModelFor(prompt, await _modelCache.offlineModels());
+    if (!_isCurrentGeneration(generationToken)) return;
+    if (saved != null) return _prepareSavedModel(generationToken, saved);
+
     setState(() {
       _generationStage = MeshyGenerationStage.submitting;
       _generationErrorMessage = null;
@@ -578,6 +589,21 @@ class _ARMeshyPageState extends State<ARMeshyPage> with WidgetsBindingObserver {
     } catch (error) {
       _setGenerationError(generationToken, _normalizeGenerationError(error));
     }
+  }
+
+  /// Shows [model] after a short loading step. Nothing is generated, so the
+  /// loading text only says the model is being prepared.
+  Future<void> _prepareSavedModel(int generationToken, SavedModel model) async {
+    GenerationSession.job = null;
+    setState(() {
+      _generationStage = MeshyGenerationStage.preparing;
+      _generationErrorMessage = null;
+      _currentJob = null;
+    });
+    await Future<void>.delayed(_savedModelDelay);
+    if (!_isCurrentGeneration(generationToken)) return;
+    setState(() => _generationStage = MeshyGenerationStage.ready);
+    await _useSavedModel(model);
   }
 
   Future<void> _pollGenerationJob(int generationToken, String jobId) async {
@@ -996,6 +1022,8 @@ class _ARMeshyPageState extends State<ARMeshyPage> with WidgetsBindingObserver {
 
   String get _generationLabel {
     switch (_generationStage) {
+      case MeshyGenerationStage.preparing:
+        return 'Preparing your model';
       case MeshyGenerationStage.submitting:
         return 'Sending your idea...';
       case MeshyGenerationStage.previewing:
@@ -1308,7 +1336,9 @@ class _ARMeshyPageState extends State<ARMeshyPage> with WidgetsBindingObserver {
                               maxWidth: libraryMaxWidth,
                             ),
                             child: ModelLibraryPanel(
-                              models: _savedModels,
+                              models: _savedModels
+                                  .where((model) => !model.hidden)
+                                  .toList(growable: false),
                               loading: _libraryLoading,
                               error: _meshyClient == null
                                   ? 'The Voxel server address is not set.'

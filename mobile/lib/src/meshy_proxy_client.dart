@@ -482,6 +482,7 @@ class SavedModel {
     this.factsSource,
     this.createdAt,
     this.localFileUri,
+    this.hidden = false,
   });
 
   final String id;
@@ -498,6 +499,9 @@ class SavedModel {
   /// `file://` URI of the copy saved on this phone, if there is one.
   final String? localFileUri;
 
+  /// Left out of the library list. Typing its name still shows it.
+  final bool hidden;
+
   /// What the AR view should load: the phone copy when there is one,
   /// otherwise the server URL.
   String get placementUrl => localFileUri ?? glbUrl;
@@ -510,6 +514,7 @@ class SavedModel {
     factsSource: factsSource,
     createdAt: createdAt,
     localFileUri: fileUri,
+    hidden: hidden,
   );
 
   static SavedModel? fromJson(
@@ -533,6 +538,26 @@ class SavedModel {
           : const <String>[],
       factsSource: json['factsSource'] as String?,
       createdAt: createdAt is String ? createdAt : null,
+      hidden: json['hidden'] == true,
     );
   }
+}
+
+/// Words that do not change which model a prompt asks for.
+const _plainWords = <String>{
+  'a', 'an', 'the', 'of', 'planet', 'dwarf', 'model', '3d', //
+};
+
+/// The hidden model whose name [prompt] is, or null. "Mars rover" is not
+/// "Mars", so it is left for the generator.
+SavedModel? hiddenModelFor(String prompt, Iterable<SavedModel> models) {
+  final name = prompt
+      .toLowerCase()
+      .split(RegExp('[^a-z0-9]+'))
+      .where((word) => word.isNotEmpty && !_plainWords.contains(word))
+      .join(' ');
+  for (final model in models) {
+    if (model.hidden && model.prompt.toLowerCase() == name) return model;
+  }
+  return null;
 }
