@@ -25,5 +25,10 @@ why a fact needs review and what the curriculum says instead. The second part mu
 be in the curriculum word for word. A person should read both before they are shown.
 Granite is not used for this: when we tried it, it changed what the source said.
 
+The first run was on 2026-12-22, with every fact scored once. It scored 8 of 72 facts
+below the pass mark. Of the 12 mistakes written in `reviews` before the run, it caught 4
+and passed 8, so a pass does not prove a fact is right. The reviews of `saturn-v` 4 and
+6, `mercury` 2 and `saturn` 2 were written after the run.
+
 Setup: `python -m venv .venv`, then
 `.venv\Scripts\python -m pip install "ibm-watsonx-gov[metrics]==1.5.2"`.

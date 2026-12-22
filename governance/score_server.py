@@ -76,6 +76,9 @@ class Scorer:
             try:
                 self.record = run_check.add_reviews(
                     MODES[self.mode](self.setup, self.rows), self.rows)
+                if self.mode == "governance":
+                    # The app's label has no room for the region. The report shows it.
+                    self.record["service"] = run_check.REAL_SERVICE
             except (Exception, SystemExit) as error:
                 self.error = str(error) or type(error).__name__
             return self.record

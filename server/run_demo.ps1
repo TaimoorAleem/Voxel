@@ -1,14 +1,14 @@
 # Starts the Voxel server on Windows.
 #
 # It also starts the scoring server behind the app's CHECK FACTS button:
-#   .\run_demo.ps1                      made-up scores, labelled as dummy
-#   .\run_demo.ps1 -Scores governance   real scores from watsonx.governance
+#   .\run_demo.ps1                  real scores from watsonx.governance
+#   .\run_demo.ps1 -Scores dummy    made-up scores, labelled as dummy
 #
 # 1. Copy .env.local.example to .env.local (same folder) and fill in your keys.
 #    .env.local is ignored by git, so keys never get committed.
 # 2. From this folder run:  powershell -ExecutionPolicy Bypass -File .\run_demo.ps1
 
-param([ValidateSet("dummy", "governance")][string]$Scores = "dummy")
+param([ValidateSet("dummy", "governance")][string]$Scores = "governance")
 
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot

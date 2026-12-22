@@ -41,9 +41,17 @@
           "why": "Only the first stage was different. The other two stages used the same type of engine, the J-2.",
           "curriculum_says": "The second stage used five J-2 engines, and the third stage used one J-2 engine."
         },
+        "4": {
+          "why": "\"Over 45 tons\" is right in US tons but not in metric tons, and the fact does not say which.",
+          "curriculum_says": "It stood 111 metres (363 feet) tall and could send about 43,500 kilograms (nearly 50 tons) to the Moon."
+        },
         "5": {
           "why": "The F-1 holds the record only among engines with a single combustion chamber, not among all engines.",
           "curriculum_says": "The RD-170, a later engine from the Soviet Union, has four chambers and makes more thrust."
+        },
+        "6": {
+          "why": "The number and the years are right. The curriculum does not say the launches were rare or historic.",
+          "curriculum_says": "Thirteen Saturn V rockets were launched from 1967 to 1973."
         }
       }
     },
@@ -54,6 +62,10 @@
       "unit": "mercury",
       "why": "First answer Gemini gave for this planet.",
       "reviews": {
+        "2": {
+          "why": "Venus is hotter, but this sentence says Venus is the closest planet to the Sun. Mercury is.",
+          "curriculum_says": "Venus is hotter, even though it is farther from the Sun, because its thick atmosphere traps heat."
+        },
         "6": {
           "why": "\"Confirmed\" is too strong. NASA says only that Mercury may have ice there.",
           "curriculum_says": "NASA says these dark craters may have water ice inside."
@@ -111,6 +123,10 @@
       "unit": "saturn",
       "why": "First answer Gemini gave for this planet.",
       "reviews": {
+        "2": {
+          "why": "Mostly right. The curriculum says the rings are the largest, but not that they are the most complex.",
+          "curriculum_says": "Saturn has the largest and most visible rings of any planet."
+        },
         "5": {
           "why": "The number is out of date. It should be 274, not 146. The part about Titan is right.",
           "curriculum_says": "Saturn had 274 confirmed moons as of March 2025, far more than any other planet."
