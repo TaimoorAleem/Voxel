@@ -248,7 +248,9 @@ class ArView(
                 config.apply {
                     depthMode = Config.DepthMode.DISABLED
                     instantPlacementMode = Config.InstantPlacementMode.DISABLED
-                    lightEstimationMode = Config.LightEstimationMode.ENVIRONMENTAL_HDR
+                    // Models keep the default lighting in every room. Matching the room
+                    // turned them black in a dark one.
+                    lightEstimationMode = Config.LightEstimationMode.DISABLED
                     focusMode = Config.FocusMode.AUTO
                     planeFindingMode = Config.PlaneFindingMode.DISABLED
                 }
