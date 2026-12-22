@@ -44,6 +44,34 @@ void main() {
     }
   });
 
+  test('planets float and spin the way they really turn', () {
+    for (final prompt in <String>[
+      'Jupiter',
+      'planet Mars',
+      'the dwarf planet Pluto',
+    ]) {
+      expect(placementDataFor(prompt)['gap'], greaterThan(0), reason: prompt);
+    }
+    expect(placementDataFor('Earth')['spin'], greaterThan(0));
+    // Venus, Uranus and Pluto turn the other way.
+    for (final prompt in <String>['Venus', 'Uranus', 'Pluto']) {
+      expect(placementDataFor(prompt)['spin'], lessThan(0), reason: prompt);
+    }
+  });
+
+  test('every other model stands still on the surface', () {
+    for (final prompt in <String>[
+      'inside of a door lock',
+      'Mars rover',
+      'a mug',
+      '',
+    ]) {
+      expect(placementDataFor(prompt), <String, Object>{
+        'alignBottom': true,
+      }, reason: prompt);
+    }
+  });
+
   test('the server says which models are hidden', () {
     SavedModel? read(Map<String, dynamic> extra) =>
         SavedModel.fromJson(<String, dynamic>{

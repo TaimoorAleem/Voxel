@@ -480,9 +480,9 @@ class _ARMeshyPageState extends State<ARMeshyPage> with WidgetsBindingObserver {
         scale: Vector3.all(_generatedModelScale),
         position: Vector3(0.0, 0.01, 0.0),
         rotation: Vector4(0.0, 1.0, 0.0, 0.0),
-        // Rest the model on the surface: generated GLBs are centred on their
-        // origin, so without this half of the model sinks below the plane.
-        data: const <String, dynamic>{'alignBottom': true},
+        // Generated GLBs are centred on their origin, so without this half of
+        // the model sinks below the plane.
+        data: placementDataFor(GenerationSession.modelPrompt ?? ''),
       );
 
       final didAddNode = await objectManager.addNode(node, planeAnchor: anchor);

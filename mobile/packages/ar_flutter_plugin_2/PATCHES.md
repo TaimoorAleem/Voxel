@@ -94,10 +94,12 @@ re-apply the patches above by hand.
 
 ## Voxel: alignBottom node data
 
-**File:** `android/.../ArView.kt`, `buildModelNode`
+**Files:** `android/.../ArView.kt`, `buildModelNode`, and `ModelStand.kt`
 
-A node created with `data: {'alignBottom': true}` is built with SceneView's
-`centerOrigin = Position(0, -1, 0)`, which moves the model origin to the bottom
-centre of its bounding box. Voxel's generated models use it so they rest on the
+A node created with `data: {'alignBottom': true}` has the parts inside it moved so
+its origin is at the bottom centre of its bounding box. (SceneView's `centerOrigin`
+does not do this: it only sets the node's position, which patch 7 then overwrites.)
+`'gap'` floats the model by that share of its largest side and `'spin'` keeps it
+turning, in degrees per second. Voxel's generated models use it so they rest on the
 detected plane; nodes without the flag keep their own origin (the Saturn V, its
 exhaust plume and the diagram cards rely on theirs).

@@ -548,14 +548,36 @@ const _plainWords = <String>{
   'a', 'an', 'the', 'of', 'planet', 'dwarf', 'model', '3d', //
 };
 
+/// [prompt] in lower case without its plain words: "the planet Mars" is
+/// "mars", but "Mars rover" stays "mars rover".
+String _nameIn(String prompt) => prompt
+    .toLowerCase()
+    .split(RegExp('[^a-z0-9]+'))
+    .where((word) => word.isNotEmpty && !_plainWords.contains(word))
+    .join(' ');
+
+/// Which way each planet turns, seen from above: 1 is west to east, like
+/// Earth. Venus, Uranus and Pluto turn the other way.
+const _planetTurns = <String, int>{
+  'mercury': 1, 'venus': -1, 'earth': 1, 'mars': 1, 'jupiter': 1, //
+  'saturn': 1, 'uranus': -1, 'neptune': 1, 'pluto': -1,
+};
+
+/// How the AR view places a generated model. Every model stands on the
+/// surface. A planet floats above it and turns slowly: `gap` is a share of
+/// the model's largest side and `spin` is in degrees per second.
+Map<String, Object> placementDataFor(String prompt) {
+  final turn = _planetTurns[_nameIn(prompt)];
+  return <String, Object>{
+    'alignBottom': true,
+    if (turn != null) ...<String, Object>{'gap': 0.25, 'spin': 10.0 * turn},
+  };
+}
+
 /// The hidden model whose name [prompt] is, or null. "Mars rover" is not
 /// "Mars", so it is left for the generator.
 SavedModel? hiddenModelFor(String prompt, Iterable<SavedModel> models) {
-  final name = prompt
-      .toLowerCase()
-      .split(RegExp('[^a-z0-9]+'))
-      .where((word) => word.isNotEmpty && !_plainWords.contains(word))
-      .join(' ');
+  final name = _nameIn(prompt);
   for (final model in models) {
     if (model.hidden && model.prompt.toLowerCase() == name) return model;
   }

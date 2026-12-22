@@ -320,17 +320,19 @@ class ArView(
         // Instead every model is normalized to 1 m (scaleToUnits = 1), that per-node factor is
         // remembered, and the full matrix is applied with its scale multiplied by the factor,
         // both here and on every transformationChanged update.
-        // Voxel patch: nodes whose data has alignBottom = true get their origin moved
-        // to the bottom centre of the model's bounding box, so a model placed on a
-        // plane rests on it instead of sinking half way through (AI generated GLBs
-        // are usually centred on their own origin). Other nodes keep their origin.
-        val alignBottom = (nodeData["data"] as? Map<*, *>)?.get("alignBottom") == true
+        // Voxel patch: nodes whose data has alignBottom = true stand on their origin, so a
+        // model placed on a plane rests on it instead of sinking half way through (AI
+        // generated GLBs are usually centred on their own origin). "gap" floats the model
+        // and "spin" turns it, see standModel. Other nodes keep their origin.
+        val data = nodeData["data"] as? Map<*, *>
+        val alignBottom = data?.get("alignBottom") == true
+        val gap = (data?.get("gap") as? Number)?.toFloat() ?: 0f
+        val spin = (data?.get("spin") as? Number)?.toFloat() ?: 0f
         return try {
             sceneView.modelLoader.loadModelInstance(fileLocation)?.let { modelInstance ->
                 object : ModelNode(
                     modelInstance = modelInstance,
                     scaleToUnits = 1.0f,
-                    centerOrigin = if (alignBottom) Position(0f, -1f, 0f) else null,
                 ) {
                     override fun onMove(detector: MoveGestureDetector, e: MotionEvent): Boolean {
                             if (handlePans) {
@@ -394,6 +396,7 @@ class ArView(
                     isRotationEditable = handleRotation
                     name = nodeData["name"] as? String
                     val unitScale = scale.x
+                    if (alignBottom) standModel(this, gap, spin)
                     name?.let { nodeUnitScales[it] = unitScale }
                     applyTransformationList(this, transformation, unitScale)
                     name?.let { nodeBaseScales[it] = scale.x }
