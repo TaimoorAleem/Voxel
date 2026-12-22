@@ -31,8 +31,15 @@ $scorer = $null
 $python = Join-Path $PSScriptRoot "..\governance\.venv\Scripts\python.exe"
 if (Test-Path $python) {
     $script = Join-Path $PSScriptRoot "..\governance\score_server.py"
-    $scorer = Start-Process $python -ArgumentList "`"$script`"", $Scores -WindowStyle Minimized -PassThru
-    Write-Host "Fact check: $Scores scores, page at http://localhost:8090"
+    $log = Join-Path $PSScriptRoot "..\governance\score_server.log"
+    $scorer = Start-Process $python -ArgumentList "`"$script`"", $Scores -NoNewWindow -PassThru `
+        -RedirectStandardError $log -RedirectStandardOutput "$log.out.log"
+    Start-Sleep -Seconds 3
+    if ($scorer.HasExited) {
+        Write-Warning "Fact check did not start: $(Get-Content $log -Tail 1)"
+    } else {
+        Write-Host "Fact check: $Scores scores, page at http://localhost:8090"
+    }
 } else {
     Write-Host "Fact check is off. See governance\README.md to set it up."
 }

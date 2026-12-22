@@ -12,6 +12,7 @@ import html
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -24,13 +25,25 @@ def squash(text):
     return re.sub(r"\s+", " ", text).strip()
 
 
+def find_pdftotext():
+    """pdftotext comes with Git for Windows, which often leaves it off the PATH."""
+    found = shutil.which("pdftotext")
+    git = shutil.which("git")
+    if not found and git:
+        beside_git = Path(git).resolve().parents[1] / "mingw64" / "bin" / "pdftotext.exe"
+        found = str(beside_git) if beside_git.exists() else None
+    if not found:
+        sys.exit("pdftotext was not found. Install Git for Windows, which includes it.")
+    return found
+
+
 def source_passages(source):
     """The passages used as the answer key, cut from the saved source file."""
     path = HERE / "sources" / source["file"]
     if not path.exists():
         sys.exit(f"Missing {path}. Download it from {source['url']}")
     if path.suffix == ".pdf":
-        raw = subprocess.run(["pdftotext", "-enc", "UTF-8", "-layout", str(path), "-"],
+        raw = subprocess.run([find_pdftotext(), "-enc", "UTF-8", "-layout", str(path), "-"],
                              capture_output=True, check=True).stdout
         text = squash(raw.decode("utf-8", "replace"))
         start = text.index(source["from"])
