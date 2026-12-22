@@ -40,7 +40,10 @@ class CheckableFactsPanel extends StatefulWidget {
   final Future<FactCheckResult> Function()? onCheck;
 
   /// Each step stays on screen at least this long, so an audience can read it.
-  static const Duration stepTime = Duration(milliseconds: 1600);
+  static const Duration stepTime = Duration(milliseconds: 2200);
+
+  /// How long all the finished steps stay before the facts come back.
+  static const Duration doneTime = Duration(milliseconds: 2500);
 
   @override
   State<CheckableFactsPanel> createState() => _CheckableFactsPanelState();
@@ -95,6 +98,10 @@ class _CheckableFactsPanelState extends State<CheckableFactsPanel> {
       await show(1, Future<void>.value());
       if (!stopped()) result = await show(2, onCheck());
       await show(3, Future<void>.value());
+      if (!stopped()) {
+        setState(() => _step = _CheckSteps.count);
+        await Future<void>.delayed(CheckableFactsPanel.doneTime);
+      }
     } on ParallelWaitError<dynamic, (AsyncError?, AsyncError?)> catch (e) {
       final cause = e.errors.$1?.error;
       error = cause is MeshyProxyException
@@ -110,21 +117,6 @@ class _CheckableFactsPanelState extends State<CheckableFactsPanel> {
     });
   }
 
-  /// The facts to show: after a check, the ones to review come first, then
-  /// the other scored facts, so the result is in view without scrolling.
-  List<String> get _orderedFacts {
-    final result = _result;
-    if (result == null) return widget.facts;
-    int rank(String fact) => _needsReview(result, fact)
-        ? 0
-        : result.scores.containsKey(fact)
-        ? 1
-        : 2;
-    return <String>[
-      for (var r = 0; r < 3; r++) ...widget.facts.where((f) => rank(f) == r),
-    ];
-  }
-
   @override
   Widget build(BuildContext context) {
     final enabled =
@@ -132,7 +124,7 @@ class _CheckableFactsPanelState extends State<CheckableFactsPanel> {
         widget.onCheck != null &&
         widget.facts.isNotEmpty;
     final result = enabled ? _result : null;
-    final facts = _orderedFacts;
+    final facts = widget.facts;
     return FactsPanel(
       topic: widget.topic,
       facts: facts,
@@ -152,7 +144,7 @@ class _CheckableFactsPanelState extends State<CheckableFactsPanel> {
       body: _checking
           ? _CheckSteps(
               step: _step,
-              facts: widget.facts,
+              facts: facts,
               writtenBy: widget.source,
               plan: _plan,
             )
@@ -172,7 +164,13 @@ class _CheckableFactsPanelState extends State<CheckableFactsPanel> {
           style: voxelButtonStyle(compact: true),
           onPressed: _checking ? null : _check,
           icon: const Icon(Icons.fact_check_outlined, size: 16),
-          label: Text(_checking ? 'CHECKING...' : 'CHECK FACTS'),
+          label: Text(
+            !_checking
+                ? 'CHECK FACTS'
+                : _step < _CheckSteps.count
+                ? 'CHECKING...'
+                : 'CHECKED',
+          ),
         ),
         if (_checkError != null)
           Padding(
@@ -208,6 +206,7 @@ class _CheckSteps extends StatelessWidget {
   /// Null until the first step is done.
   final FactCheckPlan? plan;
 
+  static const int count = 4;
   static const double _gap = 10;
   static const double _minWidth = 140;
 
@@ -249,15 +248,20 @@ class _CheckSteps extends StatelessWidget {
   Widget build(BuildContext context) {
     final plan = this.plan;
     final steps = <(String, String, bool)>[
-      ('Read the facts', '${facts.length} facts written by $_author', false),
-      ('Open the sources', plan == null ? '' : _sourceText(plan), false),
       (
-        'Score each fact',
+        '1. Read facts',
+        '${facts.length} facts written by $_author'
+            '${step < 3 ? ', not checked yet' : ''}',
+        false,
+      ),
+      ('2. Open sources', plan == null ? '' : _sourceText(plan), false),
+      (
+        '3. Score facts',
         plan == null ? '' : _scoreText(plan),
         plan?.isDummy ?? false,
       ),
       (
-        'Apply pass mark',
+        '4. Pass mark',
         plan == null
             ? ''
             : 'Below ${plan.passMark.toStringAsFixed(2)}, a person should '
@@ -281,7 +285,6 @@ class _CheckSteps extends StatelessWidget {
                   SizedBox(
                     width: width < _minWidth ? _minWidth : width,
                     child: _StepCard(
-                      number: i + 1,
                       title: title,
                       detail: detail,
                       isDummy: dummy,
@@ -300,7 +303,6 @@ class _CheckSteps extends StatelessWidget {
 
 class _StepCard extends StatelessWidget {
   const _StepCard({
-    required this.number,
     required this.title,
     required this.detail,
     required this.isDummy,
@@ -308,21 +310,22 @@ class _StepCard extends StatelessWidget {
     required this.isCurrent,
   });
 
-  final int number;
   final String title;
   final String detail;
   final bool isDummy;
   final bool isDone;
   final bool isCurrent;
 
+  static const Duration fade = Duration(milliseconds: 500);
+
   @override
   Widget build(BuildContext context) {
     final reached = isDone || isCurrent;
     return AnimatedOpacity(
       opacity: reached ? 1 : 0.4,
-      duration: const Duration(milliseconds: 300),
+      duration: fade,
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 300),
+        duration: fade,
         padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
         decoration: BoxDecoration(
           color: isCurrent
@@ -354,15 +357,10 @@ class _StepCard extends StatelessWidget {
                             color: Colors.white,
                           ),
                         )
-                      : Center(
-                          child: Text(
-                            '$number',
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 13,
-                              height: 1,
-                            ),
-                          ),
+                      : const Icon(
+                          Icons.circle_outlined,
+                          size: 18,
+                          color: Colors.white,
                         ),
                 ),
                 const SizedBox(width: 7),
@@ -385,15 +383,18 @@ class _StepCard extends StatelessWidget {
             // Room for three lines, so the panel keeps its height.
             ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 3 * 12 * 1.35),
-              child: Text(
-                reached ? detail : '',
-                maxLines: 4,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: isDummy ? _kDummyYellow : const Color(0xFFE0E0E0),
-                  fontSize: 12,
-                  height: 1.35,
-                  letterSpacing: 0,
+              child: _FadeIn(
+                visible: reached && detail.isNotEmpty,
+                child: Text(
+                  detail,
+                  maxLines: 4,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: isDummy ? _kDummyYellow : const Color(0xFFE0E0E0),
+                    fontSize: 12,
+                    height: 1.35,
+                    letterSpacing: 0,
+                  ),
                 ),
               ),
             ),
@@ -402,6 +403,22 @@ class _StepCard extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Fades its child in when it becomes visible.
+class _FadeIn extends StatelessWidget {
+  const _FadeIn({required this.visible, required this.child});
+
+  final bool visible;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => AnimatedSwitcher(
+    duration: _StepCard.fade,
+    layoutBuilder: (current, previous) =>
+        Stack(children: [...previous, ?current]),
+    child: visible ? child : const SizedBox.shrink(),
+  );
 }
 
 class _ResultBanner extends StatelessWidget {

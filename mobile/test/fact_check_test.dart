@@ -77,6 +77,13 @@ Widget _app({
   ),
 );
 
+/// Waits for the steps, the still pause after them, and the facts to return.
+Future<void> _finishCheck(WidgetTester tester) async {
+  await tester.pumpAndSettle();
+  await tester.pump(CheckableFactsPanel.doneTime);
+  await tester.pumpAndSettle();
+}
+
 void main() {
   testWidgets('no button without a Voxel server', (tester) async {
     await tester.pumpWidget(_app(hasServer: false));
@@ -88,7 +95,7 @@ void main() {
     await tester.pumpWidget(_app());
     expect(find.textContaining('0.10'), findsNothing);
     await tester.tap(find.text('CHECK FACTS'));
-    await tester.pumpAndSettle();
+    await _finishCheck(tester);
     expect(find.text('DUMMY SCORES, not real'), findsOneWidget);
     expect(find.text('0.10'), findsOneWidget);
     expect(find.text('Needs review'), findsOneWidget);
@@ -103,7 +110,7 @@ void main() {
       _app(check: () async => FactCheckResult.fromJson(_reply(dummy: null))),
     );
     await tester.tap(find.text('CHECK FACTS'));
-    await tester.pumpAndSettle();
+    await _finishCheck(tester);
     expect(find.textContaining('DUMMY SCORES'), findsOneWidget);
   });
 
@@ -117,7 +124,7 @@ void main() {
       ),
     );
     await tester.tap(find.text('CHECK FACTS'));
-    await tester.pumpAndSettle();
+    await _finishCheck(tester);
     expect(
       find.text('Scored by IBM watsonx.governance (us-south)'),
       findsOneWidget,
@@ -134,7 +141,7 @@ void main() {
       _app(check: () async => throw const MeshyProxyException('Not ready.')),
     );
     await tester.tap(find.text('CHECK FACTS'));
-    await tester.pumpAndSettle();
+    await _finishCheck(tester);
     expect(find.text('Not checked. Not ready.'), findsOneWidget);
     expect(find.text('CHECK FACTS'), findsOneWidget);
     expect(find.textContaining('Needs review'), findsNothing);
@@ -145,7 +152,7 @@ void main() {
       _app(check: () async => throw const SocketException('refused')),
     );
     await tester.tap(find.text('CHECK FACTS'));
-    await tester.pumpAndSettle();
+    await _finishCheck(tester);
     expect(
       find.text('Not checked. The Voxel server cannot be reached.'),
       findsOneWidget,
@@ -168,28 +175,31 @@ void main() {
     expect(tester.getRect(last).right, lessThan(panel.right));
   });
 
-  testWidgets('shows the fact to review first, without scrolling', (
+  testWidgets('results keep the order of the facts and do not scroll', (
     tester,
   ) async {
     await tester.pumpWidget(_app(width: 690, facts: _longFacts));
     await tester.tap(find.text('CHECK FACTS'));
-    await tester.pumpAndSettle();
+    await _finishCheck(tester);
     final panel = tester.getRect(find.byType(FactsPanel));
-    final score = tester.getRect(find.text('0.10'));
-    final claim = tester.getRect(find.textContaining('A disputed claim.'));
-    expect(claim.left, greaterThanOrEqualTo(panel.left));
-    expect(claim.right, lessThanOrEqualTo(panel.right));
-    expect(score.right, lessThanOrEqualTo(claim.left));
-    expect(score.left, greaterThanOrEqualTo(panel.left));
-    final next = tester.getRect(find.textContaining('Fact 1'));
-    expect(next.left, greaterThan(claim.right));
-    final row = tester.state<ScrollableState>(
-      find
-          .ancestor(of: find.text('0.10'), matching: find.byType(Scrollable))
-          .first,
+    for (var i = 1; i < 5; i++) {
+      expect(
+        tester.getRect(find.textContaining('Fact $i')).right,
+        lessThan(tester.getRect(find.textContaining('Fact ${i + 1}')).left),
+      );
+    }
+    final claim = find.textContaining('A disputed claim.');
+    expect(tester.getRect(find.textContaining('Fact 1')).left, greaterThan(0));
+    expect(tester.getRect(claim).left, greaterThan(panel.right));
+
+    // The user finds the result by swiping.
+    await tester.drag(find.textContaining('Fact 1'), const Offset(-3000, 0));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(claim).right, lessThan(panel.right));
+    expect(
+      tester.getRect(find.text('0.10')).right,
+      lessThanOrEqualTo(tester.getRect(claim).left),
     );
-    expect(row.position.axis, Axis.horizontal);
-    expect(row.position.pixels, 0);
     expect(tester.takeException(), isNull);
   });
 
@@ -224,7 +234,7 @@ void main() {
     await tester.tap(find.byTooltip('Shrink facts'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('CHECK FACTS'));
-    await tester.pumpAndSettle();
+    await _finishCheck(tester);
     expect(find.text('0.10'), findsOneWidget);
   });
 
@@ -233,7 +243,11 @@ void main() {
     await tester.pumpWidget(_app(width: 690, check: () => scoring.future));
     await tester.tap(find.text('CHECK FACTS'));
     await tester.pump();
-    expect(find.text('3 facts written by IBM Granite'), findsOneWidget);
+    expect(
+      find.text('3 facts written by IBM Granite, not checked yet'),
+      findsOneWidget,
+    );
+    await tester.pump(const Duration(seconds: 1));
     expect(find.textContaining('Fact one.'), findsNothing);
     expect(find.textContaining('A trusted paper'), findsNothing);
 
@@ -256,11 +270,24 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(find.textContaining('Below 0.70'), findsOneWidget);
+    expect(find.text('CHECKING...'), findsOneWidget);
+
+    // Every finished step stays a while before the facts come back.
+    await tester.pump(CheckableFactsPanel.stepTime);
+    await tester.pump();
+    expect(find.text('CHECKED'), findsOneWidget);
+    expect(find.textContaining('not checked yet'), findsNothing);
+    expect(find.byIcon(Icons.check_circle_rounded), findsNWidgets(4));
+    await tester.pump(
+      CheckableFactsPanel.doneTime - const Duration(milliseconds: 100),
+    );
+    expect(find.byIcon(Icons.check_circle_rounded), findsNWidgets(4));
     expect(find.text('0.10'), findsNothing);
 
+    await tester.pump(const Duration(milliseconds: 100));
     await tester.pumpAndSettle();
     expect(find.text('0.10'), findsOneWidget);
-    expect(find.text('Read the facts'), findsNothing);
+    expect(find.text('1. Read facts'), findsNothing);
   });
 
   testWidgets('real scoring is described as real, and a saved run as saved', (
@@ -290,14 +317,14 @@ void main() {
       find.text('IBM watsonx.governance compares each fact with its source'),
       findsOneWidget,
     );
-    await tester.pumpAndSettle();
+    await _finishCheck(tester);
 
     await toScoring('2026-12-22T21:14:00');
     expect(
       find.text('Saved result from IBM watsonx.governance, December 22'),
       findsOneWidget,
     );
-    await tester.pumpAndSettle();
+    await _finishCheck(tester);
   });
 
   testWidgets('stops when the sources cannot be opened', (tester) async {
@@ -312,7 +339,7 @@ void main() {
       ),
     );
     await tester.tap(find.text('CHECK FACTS'));
-    await tester.pumpAndSettle();
+    await _finishCheck(tester);
     expect(find.text('Not checked. No source file.'), findsOneWidget);
     expect(checks, 0);
   });

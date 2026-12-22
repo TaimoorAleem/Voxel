@@ -244,7 +244,7 @@ class FactsPanel extends StatelessWidget {
   /// Outlines the fact at this index in red ([sideways] only).
   final bool Function(int index)? isFlagged;
 
-  /// Shown in place of the facts while it is set.
+  /// Shown in place of the facts while it is set ([sideways] only).
   final Widget? body;
 
   /// Whether the facts show, or only the title bar.
@@ -382,19 +382,22 @@ class FactsPanel extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   if (header != null) ...[header!, const SizedBox(height: 10)],
-                  if (body != null)
-                    body!
-                  else if (loading && facts.isEmpty)
+                  if (loading && facts.isEmpty)
                     const _FactsLoading()
                   else if (error != null && facts.isEmpty)
                     _FactsError(message: error!, onRetry: onRetry)
                   else if (sideways)
-                    // A new topic starts at its first fact.
-                    _FactRow(
-                      key: ValueKey(topic),
-                      children: [
-                        for (var i = 0; i < facts.length; i++) _buildCard(i),
-                      ],
+                    _FadeBetween(
+                      child:
+                          body ??
+                          // A new topic starts at its first fact.
+                          _FactRow(
+                            key: ValueKey(topic),
+                            children: [
+                              for (var i = 0; i < facts.length; i++)
+                                _buildCard(i),
+                            ],
+                          ),
                     )
                   else
                     for (var i = 0; i < facts.length; i++) ...[
@@ -406,6 +409,43 @@ class FactsPanel extends StatelessWidget {
             ),
           ),
       ],
+    );
+  }
+}
+
+/// Fades the old child out, then the new one in, and eases the height between.
+class _FadeBetween extends StatelessWidget {
+  const _FadeBetween({required this.child});
+
+  final Widget child;
+
+  static const Duration _duration = Duration(milliseconds: 900);
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedSize(
+      duration: _duration,
+      curve: Curves.easeInOut,
+      alignment: Alignment.topLeft,
+      child: AnimatedSwitcher(
+        duration: _duration,
+        switchInCurve: const Interval(0.5, 1, curve: Curves.easeOut),
+        switchOutCurve: const Interval(0.5, 1, curve: Curves.easeIn),
+        layoutBuilder: (current, previous) => Stack(
+          children: [
+            // The old child must not hold the height or take touches.
+            for (final child in previous)
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                child: IgnorePointer(child: child),
+              ),
+            ?current,
+          ],
+        ),
+        child: child,
+      ),
     );
   }
 }
