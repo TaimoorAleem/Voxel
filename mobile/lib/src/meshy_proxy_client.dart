@@ -404,6 +404,9 @@ class FactCheckPlan {
   /// When the real scores were made, if the server will reuse a saved run.
   final DateTime? savedRunAt;
 
+  /// True if the curriculum covers at least one of [facts].
+  bool covers(List<String> facts) => facts.any(sources.containsKey);
+
   factory FactCheckPlan.fromJson(Map<String, dynamic> json) {
     final facts = json['facts'];
     final passMark = json['pass_mark'];

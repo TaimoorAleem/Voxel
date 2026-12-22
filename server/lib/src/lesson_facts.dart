@@ -32,9 +32,12 @@ abstract interface class FactsProvider {
 }
 
 class FactsException implements Exception {
-  const FactsException(this.message);
+  const FactsException(this.message, {this.mayWorkAgain = false});
 
   final String message;
+
+  /// True when the same question may get an answer a moment later.
+  final bool mayWorkAgain;
 
   @override
   String toString() => 'FactsException: $message';
@@ -69,14 +72,20 @@ LessonFacts parseLessonFacts(
   final start = text.indexOf('{');
   final end = text.lastIndexOf('}');
   if (start < 0 || end <= start) {
-    throw const FactsException('The model did not return a JSON object.');
+    throw const FactsException(
+      'The model did not return a JSON object.',
+      mayWorkAgain: true,
+    );
   }
 
   Object? decoded;
   try {
     decoded = jsonDecode(text.substring(start, end + 1));
   } on FormatException {
-    throw const FactsException('The model returned malformed JSON.');
+    throw const FactsException(
+      'The model returned malformed JSON.',
+      mayWorkAgain: true,
+    );
   }
   if (decoded is! Map<String, dynamic>) {
     throw const FactsException('The model returned JSON that is not an object.');
@@ -100,7 +109,10 @@ LessonFacts parseLessonFacts(
     }
   }
   if (facts.isEmpty) {
-    throw const FactsException('The model response contained no facts.');
+    throw const FactsException(
+      'The model response contained no facts.',
+      mayWorkAgain: true,
+    );
   }
 
   final topicValue = decoded['topic'];
@@ -221,9 +233,11 @@ class GeminiFactsProvider implements FactsProvider {
     String modelId = 'gemini-helium',
     Uri? baseUri,
     Duration timeout = const Duration(seconds: 25),
+    Duration retryPause = const Duration(seconds: 1),
     HttpClient? httpClient,
   }) : _apiKey = apiKey,
        _modelId = modelId,
+       _retryPause = retryPause,
        _baseUri =
            baseUri ?? Uri.parse('https://generativelanguage.googleapis.com'),
        _timeout = timeout,
@@ -233,13 +247,29 @@ class GeminiFactsProvider implements FactsProvider {
   final String _modelId;
   final Uri _baseUri;
   final Duration _timeout;
+  final Duration _retryPause;
   final HttpClient _httpClient;
 
   @override
   String get name => 'gemini';
 
+  /// Google often turns a free key away when it is busy, then answers the
+  /// next request. All the tries together stay within [_timeout].
   @override
   Future<LessonFacts> factsFor(String topic) async {
+    final clock = Stopwatch()..start();
+    for (var triesLeft = 2; ; triesLeft--) {
+      try {
+        return await _ask(topic, _timeout - clock.elapsed);
+      } on FactsException catch (error) {
+        final hasTime = clock.elapsed + _retryPause < _timeout;
+        if (!error.mayWorkAgain || triesLeft == 0 || !hasTime) rethrow;
+        await Future<void>.delayed(_retryPause);
+      }
+    }
+  }
+
+  Future<LessonFacts> _ask(String topic, Duration timeout) async {
     final body = await _postJson(
       _httpClient,
       _baseUri.replace(path: '/v1beta/models/$_modelId:generateContent'),
@@ -262,7 +292,7 @@ class GeminiFactsProvider implements FactsProvider {
         },
       },
       headers: <String, String>{'x-goog-api-key': _apiKey},
-      timeout: _timeout,
+      timeout: timeout,
       serviceName: 'Gemini',
     );
 
@@ -277,7 +307,10 @@ class GeminiFactsProvider implements FactsProvider {
       _ => '',
     };
     if (text.trim().isEmpty) {
-      throw const FactsException('Gemini returned an empty message.');
+      throw const FactsException(
+        'Gemini returned an empty message.',
+        mayWorkAgain: true,
+      );
     }
     return parseLessonFacts(
       text,
@@ -475,6 +508,7 @@ Future<Map<String, dynamic>> _postJson(
       final snippet = text.length > 300 ? '${text.substring(0, 300)}...' : text;
       throw FactsException(
         '$serviceName returned HTTP ${response.statusCode}: $snippet',
+        mayWorkAgain: response.statusCode == 500 || response.statusCode == 503,
       );
     }
     final decoded = text.isEmpty ? null : jsonDecode(text);

@@ -107,6 +107,39 @@ void main() {
     expect(find.text('Not in curriculum'), findsNWidgets(2));
   });
 
+  testWidgets('a new topic is not scored and shows no dummy label', (
+    tester,
+  ) async {
+    var checks = 0;
+    await tester.pumpWidget(
+      _app(
+        facts: const <String>['A new fact.', 'Another new fact.'],
+        width: 700,
+        check: () async {
+          checks++;
+          return FactCheckResult.fromJson(_reply());
+        },
+      ),
+    );
+    await tester.tap(find.text('CHECK FACTS'));
+    await tester.pumpAndSettle();
+    expect(find.text('NOT SCORED'), findsOneWidget);
+    expect(
+      find.text('This topic is not in the curriculum yet'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Skipped.'), findsOneWidget);
+    expect(find.byIcon(Icons.check_circle_rounded), findsNWidgets(2));
+    expect(find.textContaining('DUMMY'), findsNothing);
+
+    await tester.pump(CheckableFactsPanel.doneTime);
+    await tester.pumpAndSettle();
+    expect(checks, 0);
+    expect(find.text('NOT SCORED, not in curriculum'), findsOneWidget);
+    expect(find.text('Not in curriculum'), findsNWidgets(2));
+    expect(find.textContaining('DUMMY'), findsNothing);
+  });
+
   testWidgets('a flagged fact says why and what the curriculum says', (
     tester,
   ) async {

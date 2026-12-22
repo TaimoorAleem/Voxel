@@ -132,6 +132,7 @@ void main() {
     Future<(GeminiFactsProvider, List<HttpRequest>, List<Object?>)> serve(
       Object reply, {
       int status = 200,
+      int busyFirst = 0,
     }) async {
       final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       addTearDown(() => server.close(force: true));
@@ -140,15 +141,17 @@ void main() {
       server.listen((request) async {
         requests.add(request);
         bodies.add(jsonDecode(await utf8.decodeStream(request)));
+        final busy = requests.length <= busyFirst;
         request.response
-          ..statusCode = status
+          ..statusCode = busy ? 503 : status
           ..headers.contentType = ContentType.json
-          ..write(jsonEncode(reply));
+          ..write(jsonEncode(busy ? <String, Object?>{} : reply));
         await request.response.close();
       });
       final provider = GeminiFactsProvider(
         apiKey: 'test-key',
         baseUri: Uri.parse('http://127.0.0.1:${server.port}'),
+        retryPause: const Duration(milliseconds: 5),
       );
       return (provider, requests, bodies);
     }
@@ -180,6 +183,45 @@ void main() {
       expect(sent, contains('Topic: fox'));
       expect(facts.facts, <String>['One', 'Two']);
       expect(facts.source, 'Google Gemini (gemini-helium)');
+    });
+
+    const answer = <String, Object?>{
+      'candidates': <Object?>[
+        <String, Object?>{
+          'content': <String, Object?>{
+            'parts': <Object?>[
+              <String, Object?>{'text': '{"topic":"fox","fact1":"One"}'},
+            ],
+          },
+        },
+      ],
+    };
+
+    test('asks again when Google is busy', () async {
+      final (provider, requests, _) = await serve(answer, busyFirst: 2);
+      final facts = await provider.factsFor('fox');
+      expect(facts.source, 'Google Gemini (gemini-helium)');
+      expect(requests, hasLength(3));
+    });
+
+    test('gives up after three busy replies', () async {
+      final (provider, requests, _) = await serve(answer, busyFirst: 9);
+      await expectLater(
+        provider.factsFor('fox'),
+        throwsA(isA<FactsException>()),
+      );
+      expect(requests, hasLength(3));
+    });
+
+    test('does not ask again when the key is refused', () async {
+      for (final status in <int>[400, 402, 403, 429]) {
+        final (provider, requests, _) = await serve(answer, status: status);
+        await expectLater(
+          provider.factsFor('fox'),
+          throwsA(isA<FactsException>()),
+        );
+        expect(requests, hasLength(1), reason: '$status');
+      }
     });
 
     test('falls back when Gemini refuses or answers nothing', () async {

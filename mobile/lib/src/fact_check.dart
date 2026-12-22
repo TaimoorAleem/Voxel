@@ -96,7 +96,21 @@ class _CheckableFactsPanelState extends State<CheckableFactsPanel> {
       final plan = await show(0, onPlan());
       if (!stopped()) setState(() => _plan = plan);
       await show(1, Future<void>.value());
-      if (!stopped()) result = await show(2, onCheck());
+      if (!stopped()) {
+        result = await show(
+          2,
+          plan.covers(widget.facts)
+              ? onCheck()
+              : Future<FactCheckResult>.value(
+                  FactCheckResult(
+                    isDummy: plan.isDummy,
+                    service: plan.service,
+                    passMark: plan.passMark,
+                    scores: const <String, FactScore>{},
+                  ),
+                ),
+        );
+      }
       await show(3, Future<void>.value());
       if (!stopped()) {
         setState(() => _step = _CheckSteps.count);
@@ -162,7 +176,12 @@ class _CheckableFactsPanelState extends State<CheckableFactsPanel> {
   }
 
   Widget _buildAction(FactCheckResult? result) {
-    if (result != null) return _ResultBanner(result: result);
+    if (result != null) {
+      return _ResultBanner(
+        result: result,
+        wasScored: widget.facts.any(result.scores.containsKey),
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -175,7 +194,9 @@ class _CheckableFactsPanelState extends State<CheckableFactsPanel> {
                 ? 'CHECK FACTS'
                 : _step < _CheckSteps.count
                 ? 'CHECKING...'
-                : 'CHECKED',
+                : _plan?.covers(widget.facts) ?? true
+                ? 'CHECKED'
+                : 'NOT SCORED',
           ),
         ),
         if (_checkError != null)
@@ -230,6 +251,9 @@ class _CheckSteps extends StatelessWidget {
   }
 
   String _scoreText(FactCheckPlan plan) {
+    if (!plan.covers(facts)) {
+      return 'Skipped. There is nothing to compare these facts with';
+    }
     if (plan.isDummy) {
       return 'DUMMY scores, standing in for watsonx.governance';
     }
@@ -251,6 +275,7 @@ class _CheckSteps extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final plan = this.plan;
+    final notCovered = plan != null && !plan.covers(facts);
     final steps = <(String, String, bool)>[
       (
         '1. Read facts',
@@ -262,12 +287,14 @@ class _CheckSteps extends StatelessWidget {
       (
         '3. Score facts',
         plan == null ? '' : _scoreText(plan),
-        plan?.isDummy ?? false,
+        (plan?.isDummy ?? false) && !notCovered,
       ),
       (
         '4. Pass mark',
         plan == null
             ? ''
+            : notCovered
+            ? 'No scores, so a person should check these facts'
             : 'Below ${plan.passMark.toStringAsFixed(2)}, a person should '
                   'review the fact',
         false,
@@ -294,6 +321,7 @@ class _CheckSteps extends StatelessWidget {
                       isDummy: dummy,
                       isDone: i < step,
                       isCurrent: i == step,
+                      isSkipped: notCovered && i >= 2,
                     ),
                   ),
               ],
@@ -312,6 +340,7 @@ class _StepCard extends StatelessWidget {
     required this.isDummy,
     required this.isDone,
     required this.isCurrent,
+    required this.isSkipped,
   });
 
   final String title;
@@ -319,6 +348,9 @@ class _StepCard extends StatelessWidget {
   final bool isDummy;
   final bool isDone;
   final bool isCurrent;
+
+  /// Nothing was scored, so this step gets no tick.
+  final bool isSkipped;
 
   static const Duration fade = Duration(milliseconds: 500);
 
@@ -348,10 +380,12 @@ class _StepCard extends StatelessWidget {
                 SizedBox.square(
                   dimension: 18,
                   child: isDone
-                      ? const Icon(
-                          Icons.check_circle_rounded,
+                      ? Icon(
+                          isSkipped
+                              ? Icons.remove_circle_outline_rounded
+                              : Icons.check_circle_rounded,
                           size: 18,
-                          color: _kSupported,
+                          color: isSkipped ? Colors.white60 : _kSupported,
                         )
                       : isCurrent
                       ? const Padding(
@@ -426,21 +460,31 @@ class _FadeIn extends StatelessWidget {
 }
 
 class _ResultBanner extends StatelessWidget {
-  const _ResultBanner({required this.result});
+  const _ResultBanner({required this.result, required this.wasScored});
 
   final FactCheckResult result;
 
+  /// False when the curriculum covers none of the facts.
+  final bool wasScored;
+
   @override
   Widget build(BuildContext context) {
+    final isDummy = result.isDummy && wasScored;
     return Container(
-      color: result.isDummy ? _kDummyYellow : kIbmBlue,
+      color: isDummy
+          ? _kDummyYellow
+          : wasScored
+          ? kIbmBlue
+          : Colors.white24,
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       child: Text(
-        result.isDummy
+        isDummy
             ? 'DUMMY SCORES, not real'
-            : 'Scored by ${result.service}',
+            : wasScored
+            ? 'Scored by ${result.service}'
+            : 'NOT SCORED, not in curriculum',
         style: TextStyle(
-          color: result.isDummy ? kVoxelBackground : Colors.white,
+          color: isDummy ? kVoxelBackground : Colors.white,
           fontSize: 12,
           fontWeight: FontWeight.w500,
         ),
@@ -469,7 +513,7 @@ class _FactResult extends StatelessWidget {
       _ => ('Supported', _kSupported),
     };
     return SizedBox(
-      width: score == null ? 50 : 76,
+      width: score == null ? 64 : 76,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
