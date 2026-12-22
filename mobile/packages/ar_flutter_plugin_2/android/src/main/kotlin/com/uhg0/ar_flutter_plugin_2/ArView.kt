@@ -106,6 +106,9 @@ class ArView(
     // transform so a Dart scale value is the model's largest dimension in metres.
     private val nodeUnitScales = mutableMapOf<String, Float>()
 
+    // Patch 8: placed models stay in view while ARCore has lost tracking.
+    private val trackingHold = TrackingHold(context)
+
     // Patch 5: camera pose of the latest frame, served by getCameraPose.
     @Volatile private var lastCameraPose: Pose? = null
 
@@ -264,6 +267,10 @@ class ArView(
         sceneView.onSessionCreated = { session ->
             applyDisplayGeometry(session, sceneView.width, sceneView.height)
         }
+        sceneView.onSessionUpdated = { _, frame ->
+            trackingHold.onFrame(frame, sceneView.cameraNode)
+        }
+        lifecycle.addObserver(trackingHold)
         displayManager.registerDisplayListener(displayListener, mainHandler)
 
         rootLayout.addView(sceneView)
@@ -1053,6 +1060,7 @@ class ArView(
                         val anchor = sceneView.session?.createAnchor(pose)
                         if (anchor != null) {
                             val anchorNode = AnchorNode(sceneView.engine, anchor)
+                            trackingHold.keepVisible(anchorNode)
                             try {
                                 anchorNode.transform =
                                     Transform(
@@ -1432,6 +1440,8 @@ class ArView(
         objectChannel.setMethodCallHandler(null)
         anchorChannel.setMethodCallHandler(null)
         displayManager.unregisterDisplayListener(displayListener)
+        lifecycle.removeObserver(trackingHold)
+        trackingHold.stop()
         handTracker?.close()
         handTracker = null
         lastFrame = null
