@@ -65,6 +65,7 @@ void main() {
           .where((box) => box.ibm);
       expect(ibmBoxes.map((box) => box.title), _ibmTech);
       expect(find.textContaining('Gemini'), findsNothing);
+      expect(find.text('In your own words'), findsNothing);
 
       // The mode buttons are on screen without scrolling.
       final screen = Offset.zero & size;
@@ -81,32 +82,34 @@ void main() {
       Rect box(String title) =>
           tester.getRect(find.widgetWithText(PipelineBox, title));
 
-      final boxes = [
-        for (final e in find.byType(PipelineBox).evaluate())
-          tester.getRect(find.byWidget(e.widget)),
-      ];
-      for (final rect in boxes) {
-        expect(rect.height, moreOrLessEquals(boxes.first.height));
-      }
       final ibm = [for (final name in _ibmTech) box(name)];
       for (final rect in ibm) {
         expect(rect.top, moreOrLessEquals(ibm.first.top));
-        expect(rect.width, moreOrLessEquals(box('Your topic').width));
+        expect(rect.size, within(distance: 0.01, from: ibm.first.size));
       }
-      // Both rows start and end together, and match the buttons above.
-      expect(box('fal.ai').left, moreOrLessEquals(ibm.first.left));
-      expect(box('Your classroom').left, moreOrLessEquals(ibm.last.left));
-      expect(box('Your classroom').right, moreOrLessEquals(ibm.last.right));
+      // fal.ai sits right above the whole IBM row.
+      final fal = box('fal.ai');
+      expect(fal.left, moreOrLessEquals(ibm.first.left));
+      expect(fal.right, moreOrLessEquals(ibm.last.right));
+      expect(fal.height, moreOrLessEquals(ibm.first.height));
+      expect(fal.bottom, lessThan(ibm.first.top));
+      // Both rows run from the topic to the classroom.
+      final topic = box('Your topic');
+      final classroom = box('Your classroom');
+      for (final end in [topic, classroom]) {
+        expect(end.top, moreOrLessEquals(fal.top));
+        expect(end.bottom, moreOrLessEquals(ibm.first.bottom));
+        expect(end.width, moreOrLessEquals(topic.width));
+      }
+      expect(topic.right, lessThan(fal.left));
+      expect(classroom.left, greaterThan(ibm.last.right));
       Rect button(ModeInfo mode) => tester.getRect(
         find
             .ancestor(of: find.text(mode.title), matching: find.byType(InkWell))
             .first,
       );
-      expect(
-        box('Your topic').left,
-        moreOrLessEquals(button(kModes.first).left),
-      );
-      expect(ibm.last.right, moreOrLessEquals(button(kModes.last).right));
+      expect(topic.left, moreOrLessEquals(button(kModes.first).left));
+      expect(classroom.right, moreOrLessEquals(button(kModes.last).right));
     });
   }
 
