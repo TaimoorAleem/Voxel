@@ -58,12 +58,12 @@ class HomePage extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         _Intro(roomy: roomy),
-                        SizedBox(height: roomy ? 32 : 14),
+                        SizedBox(height: roomy ? 28 : 14),
                         _ModeCards(
                           roomy: roomy,
                           onOpen: (m) => _open(context, m),
                         ),
-                        SizedBox(height: roomy ? 32 : 14),
+                        SizedBox(height: roomy ? 28 : 14),
                         PipelineDiagram(roomy: roomy),
                       ],
                     ),
@@ -182,25 +182,25 @@ class _ModeCard extends StatelessWidget {
         onTap: onTap,
         child: Padding(
           padding: EdgeInsets.symmetric(
-            horizontal: roomy ? 16 : 10,
+            horizontal: roomy ? 14 : 10,
             vertical: roomy ? 20 : 12,
           ),
           child: Row(
             children: [
               Icon(info.icon, color: Colors.white, size: roomy ? 24 : 18),
-              SizedBox(width: roomy ? 12 : 8),
+              SizedBox(width: roomy ? 10 : 8),
               Expanded(
                 child: Text(
                   info.title,
                   style: TextStyle(
                     color: Colors.white,
-                    fontSize: roomy ? 16 : 13,
+                    fontSize: roomy ? 15 : 13,
                     height: 1.2,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
-              SizedBox(width: roomy ? 12 : 6),
+              SizedBox(width: roomy ? 8 : 6),
               Icon(
                 Icons.arrow_forward_rounded,
                 color: Colors.white,

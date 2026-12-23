@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:genai/main.dart';
 import 'package:genai/src/home/home_content.dart';
 import 'package:genai/src/home/home_page.dart';
+import 'package:genai/src/home/pipeline_diagram.dart';
 
 /// Logical landscape screens. The demo phone (Samsung SM-S938W, 2340x1080)
 /// is 915x423 at its stock density and 891x411 at the density it is set to
@@ -13,6 +14,13 @@ const _screens = <(String, Size, double)>[
   ('demo phone 891x411, font 1.15', Size(891, 411), 1.15),
   ('small phone 640x360', Size(640, 360), 1.0),
   ('tiny phone 568x320, font 1.15', Size(568, 320), 1.15),
+];
+
+/// The IBM technology in the diagram, each drawn in IBM blue.
+const _ibmTech = [
+  'Langflow',
+  'IBM watsonx.ai (Granite)',
+  'IBM watsonx.governance',
 ];
 
 Future<void> _pumpHome(
@@ -51,9 +59,13 @@ void main() {
         ),
         findsOneWidget,
       );
-      // The steps name who really does each job.
-      expect(find.text('fal.ai and Gemini'), findsOneWidget);
-      expect(find.text('IBM watsonx.governance'), findsOneWidget);
+      // The steps name the technology behind each job.
+      expect(find.text('fal.ai'), findsOneWidget);
+      for (final name in _ibmTech) {
+        expect(find.widgetWithText(IbmTag, name), findsOneWidget);
+      }
+      expect(find.byType(IbmTag), findsNWidgets(_ibmTech.length));
+      expect(find.textContaining('Gemini'), findsNothing);
 
       // The mode buttons are on screen without scrolling.
       final screen = Offset.zero & size;
