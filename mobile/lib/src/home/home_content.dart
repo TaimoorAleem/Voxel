@@ -21,7 +21,7 @@ const kModes = <ModeInfo>[
   ModeInfo(
     mode: VoxelMode.generator,
     icon: Icons.auto_awesome_rounded,
-    title: 'AI Model Generator',
+    title: '3D Model Generator',
   ),
   ModeInfo(
     mode: VoxelMode.diagram,

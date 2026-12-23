@@ -2,7 +2,7 @@
 
 Learn anything in augmented reality. Voxel is a Flutter AR app with three modes:
 
-* **AI Model Generator**: describe any object, Meshy turns it into a 3D model, and you place it on a real table. Google Gemini writes six lesson facts about it, shown next to the model. Without a Gemini key, or if Gemini is down, a Langflow flow running IBM watsonx.ai (Granite) writes them.
+* **3D Model Generator**: describe any object, Meshy turns it into a 3D model, and you place it on a real table. Google Gemini writes six lesson facts about it, shown next to the model. Without a Gemini key, or if Gemini is down, a Langflow flow running IBM watsonx.ai (Granite) writes them.
 * **Saturn V Launch**: place the Saturn V, explore its parts, and launch it with a countdown, engine sound and exhaust.
 * **Saturn V Diagram**: a labelled AR diagram of every stage, including the Instrument Unit that IBM built.
 

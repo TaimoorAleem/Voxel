@@ -1106,7 +1106,7 @@ class _ARMeshyPageState extends State<ARMeshyPage> with WidgetsBindingObserver {
         }
         return (
           icon: Icons.auto_awesome_rounded,
-          title: _isGenerating ? _generationLabel : 'AI model generator',
+          title: _isGenerating ? _generationLabel : '3D model generator',
           message: _hasHorizontalPlane
               ? 'Surface found.'
               : 'Move the phone slowly to find a surface.',

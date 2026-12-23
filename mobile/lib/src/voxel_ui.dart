@@ -19,6 +19,9 @@ const kVoxelPanel = Color(0xE6262626);
 /// IBM Blue 60: buttons and IBM marks.
 const kIbmBlue = Color(0xFF0F62FE);
 
+/// IBM Blue 80: IBM technology in the home screen diagram.
+const kIbmBlue80 = Color(0xFF002D9C);
+
 /// IBM Blue 100: the deep blue behind the home and title screens.
 const kIbmBlue100 = Color(0xFF001141);
 

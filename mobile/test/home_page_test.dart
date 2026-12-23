@@ -17,11 +17,7 @@ const _screens = <(String, Size, double)>[
 ];
 
 /// The IBM technology in the diagram, each drawn in IBM blue.
-const _ibmTech = [
-  'Langflow',
-  'IBM watsonx.ai (Granite)',
-  'IBM watsonx.governance',
-];
+const _ibmTech = ['Langflow', 'IBM watsonx.ai', 'IBM watsonx.governance'];
 
 Future<void> _pumpHome(
   WidgetTester tester,
@@ -62,9 +58,12 @@ void main() {
       // The steps name the technology behind each job.
       expect(find.text('fal.ai'), findsOneWidget);
       for (final name in _ibmTech) {
-        expect(find.widgetWithText(IbmTag, name), findsOneWidget);
+        expect(find.widgetWithText(PipelineBox, name), findsOneWidget);
       }
-      expect(find.byType(IbmTag), findsNWidgets(_ibmTech.length));
+      final ibmBoxes = tester
+          .widgetList<PipelineBox>(find.byType(PipelineBox))
+          .where((box) => box.ibm);
+      expect(ibmBoxes.map((box) => box.title), _ibmTech);
       expect(find.textContaining('Gemini'), findsNothing);
 
       // The mode buttons are on screen without scrolling.
@@ -73,6 +72,41 @@ void main() {
         final rect = tester.getRect(find.text(mode.title));
         expect(screen.contains(rect.center), isTrue, reason: mode.title);
       }
+    });
+  }
+
+  for (final (name, size, textScale) in _screens) {
+    testWidgets('the diagram is an even grid at $name', (tester) async {
+      await _pumpHome(tester, size, textScale: textScale);
+      Rect box(String title) =>
+          tester.getRect(find.widgetWithText(PipelineBox, title));
+
+      final boxes = [
+        for (final e in find.byType(PipelineBox).evaluate())
+          tester.getRect(find.byWidget(e.widget)),
+      ];
+      for (final rect in boxes) {
+        expect(rect.height, moreOrLessEquals(boxes.first.height));
+      }
+      final ibm = [for (final name in _ibmTech) box(name)];
+      for (final rect in ibm) {
+        expect(rect.top, moreOrLessEquals(ibm.first.top));
+        expect(rect.width, moreOrLessEquals(box('Your topic').width));
+      }
+      // Both rows start and end together, and match the buttons above.
+      expect(box('fal.ai').left, moreOrLessEquals(ibm.first.left));
+      expect(box('Your classroom').left, moreOrLessEquals(ibm.last.left));
+      expect(box('Your classroom').right, moreOrLessEquals(ibm.last.right));
+      Rect button(ModeInfo mode) => tester.getRect(
+        find
+            .ancestor(of: find.text(mode.title), matching: find.byType(InkWell))
+            .first,
+      );
+      expect(
+        box('Your topic').left,
+        moreOrLessEquals(button(kModes.first).left),
+      );
+      expect(ibm.last.right, moreOrLessEquals(button(kModes.last).right));
     });
   }
 

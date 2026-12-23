@@ -25,7 +25,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
     expect(find.byType(TitleScreen), findsNothing);
-    expect(find.text('AI Model Generator'), findsOneWidget);
+    expect(find.text('3D Model Generator'), findsOneWidget);
   });
 
   test('background loop is seamless', () {
